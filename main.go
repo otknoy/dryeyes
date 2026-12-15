@@ -115,6 +115,7 @@ type decoded struct {
 	path                    string
 	img                     *image.RGBA
 	original                image.Point
+	orientation             int
 	decodeTime, prepareTime time.Duration
 	err                     error
 }
@@ -163,9 +164,15 @@ func loadImage(path string, viewport image.Point) (out decoded) {
 		return
 	}
 	out.original = image.Pt(cfg.Width, cfg.Height)
+	if format == "jpeg" {
+		exif, err := jpegn.DecodeExif(io.NewSectionReader(file, 0, info.Size()))
+		if err == nil && exif.Orientation >= 2 && exif.Orientation <= 8 {
+			out.orientation = exif.Orientation
+		}
+	}
 	size := out.original
 	if viewport != (image.Point{}) {
-		size = previewSize(out.original, viewport)
+		size = previewSize(out.original, orientedSize(viewport, out.orientation))
 	}
 
 	start := time.Now()
@@ -237,7 +244,8 @@ type decodeResult struct {
 
 type texture struct {
 	*ebiten.Image
-	original image.Point
+	original    image.Point
+	orientation int
 }
 
 type switchSample struct {
@@ -623,7 +631,7 @@ func newTexture(img decoded) (*texture, error) {
 	}
 	gpu := ebiten.NewImageWithOptions(bounds, &ebiten.NewImageOptions{Unmanaged: true})
 	gpu.WritePixels(img.img.Pix)
-	return &texture{gpu, img.original}, nil
+	return &texture{gpu, img.original, img.orientation}, nil
 }
 
 func (v *viewer) prepareTexture(path string, speculative bool) *texture {
@@ -675,6 +683,43 @@ func (v *viewer) needsOriginal() bool {
 	return v.zoom >= 1 || v.scale() > density*1.01
 }
 
+func orientedSize(size image.Point, orientation int) image.Point {
+	if orientation >= 5 && orientation <= 8 {
+		return image.Pt(size.Y, size.X)
+	}
+	return size
+}
+
+// exifTransform maps normalized source coordinates into normalized display coordinates.
+func exifTransform(orientation int) ebiten.GeoM {
+	var matrix ebiten.GeoM
+	switch orientation {
+	case 2: // Flip horizontally.
+		matrix.Scale(-1, 1)
+		matrix.Translate(1, 0)
+	case 3: // Rotate 180 degrees.
+		matrix.Scale(-1, -1)
+		matrix.Translate(1, 1)
+	case 4: // Flip vertically.
+		matrix.Scale(1, -1)
+		matrix.Translate(0, 1)
+	case 5: // Transpose.
+		matrix.Scale(1, -1)
+		matrix.Rotate(math.Pi / 2)
+	case 6: // Rotate 90 degrees clockwise.
+		matrix.Rotate(math.Pi / 2)
+		matrix.Translate(1, 0)
+	case 7: // Transpose across the opposite diagonal.
+		matrix.Scale(-1, 1)
+		matrix.Rotate(math.Pi / 2)
+		matrix.Translate(1, 1)
+	case 8: // Rotate 90 degrees counterclockwise.
+		matrix.Rotate(-math.Pi / 2)
+		matrix.Translate(0, 1)
+	}
+	return matrix
+}
+
 func (v *viewer) scale() float64 {
 	if v.zoom > 0 {
 		return v.zoom
@@ -682,7 +727,7 @@ func (v *viewer) scale() float64 {
 	if v.texture == nil {
 		return 1
 	}
-	b := v.texture.original
+	b := orientedSize(v.texture.original, v.texture.orientation)
 	return min(float64(v.width)/float64(b.X), float64(max(1, v.height-30))/float64(b.Y))
 }
 
@@ -726,9 +771,12 @@ func (v *viewer) Draw(screen *ebiten.Image) {
 			}
 			b := shown.Bounds()
 			s := v.scale()
-			w, h := s*float64(shown.original.X), s*float64(shown.original.Y)
+			size := orientedSize(shown.original, shown.orientation)
+			w, h := s*float64(size.X), s*float64(size.Y)
 			opts := &ebiten.DrawImageOptions{Filter: ebiten.FilterLinear}
-			opts.GeoM.Scale(w/float64(b.Dx()), h/float64(b.Dy()))
+			opts.GeoM.Scale(1/float64(b.Dx()), 1/float64(b.Dy()))
+			opts.GeoM.Concat(exifTransform(shown.orientation))
+			opts.GeoM.Scale(w, h)
 			opts.GeoM.Translate((float64(v.width)-w)/2, (float64(v.height-30)-h)/2)
 			screen.DrawImage(shown.Image, opts)
 		}

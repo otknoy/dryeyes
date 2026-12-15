@@ -12,7 +12,7 @@ go build -o dryeyes .
 ./dryeyes ~/Pictures
 ```
 
-画像やフォルダはパス指定でもドラッグ＆ドロップでも開けます。対応形式は **JPEG · PNG · 静止WebP** です。
+画像やフォルダはパス指定でもドラッグ＆ドロップでも開けます。対応形式は **JPEG · PNG · 静止WebP** です。JPEGはEXIFの向きに合わせて表示します。
 
 ## ⌨️ 操作
 
