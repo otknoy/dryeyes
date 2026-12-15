@@ -39,6 +39,7 @@ const (
 	textureAhead     = 18
 	textureBehind    = 6
 	statusBarHeight  = 30
+	cursorIdleDelay  = 2 * time.Second
 )
 
 type entry struct {
@@ -253,6 +254,25 @@ type switchSample struct {
 	cache string
 }
 
+type fullscreenCursor struct {
+	position   image.Point
+	lastActive time.Time
+	hidden     bool
+}
+
+func (c *fullscreenCursor) update(fullscreen bool, position image.Point, now time.Time) {
+	if !fullscreen {
+		c.lastActive = time.Time{}
+		c.hidden = false
+		return
+	}
+	if c.lastActive.IsZero() || c.position != position {
+		c.position = position
+		c.lastActive = now
+	}
+	c.hidden = now.Sub(c.lastActive) >= cursorIdleDelay
+}
+
 type viewer struct {
 	folder
 	folderID      uint64
@@ -270,6 +290,7 @@ type viewer struct {
 	direction     int
 	browsing      bool
 	fullscreen    bool
+	cursor        fullscreenCursor
 	row           int
 	width, height int
 	zoom          float64
@@ -453,6 +474,7 @@ func (v *viewer) Update() error {
 		v.fullscreen = !ebiten.IsFullscreen()
 		ebiten.SetFullscreen(v.fullscreen)
 	}
+	v.updateCursor()
 	if inpututil.IsKeyJustPressed(ebiten.KeyTab) {
 		v.browsing = !v.browsing
 		v.pendingImages = nil
@@ -473,6 +495,22 @@ func (v *viewer) Update() error {
 		v.prepare()
 	}
 	return nil
+}
+
+func (v *viewer) updateCursor() {
+	if !v.fullscreen && v.cursor.lastActive.IsZero() {
+		return
+	}
+	wasHidden := v.cursor.hidden
+	x, y := ebiten.CursorPosition()
+	v.cursor.update(v.fullscreen, image.Pt(x, y), time.Now())
+	if v.cursor.hidden != wasHidden {
+		mode := ebiten.CursorModeVisible
+		if v.cursor.hidden {
+			mode = ebiten.CursorModeHidden
+		}
+		ebiten.SetCursorMode(mode)
+	}
 }
 
 func (v *viewer) handleNavigation() {
