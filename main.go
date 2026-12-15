@@ -31,15 +31,14 @@ import (
 )
 
 const (
-	minCacheLimit   = 256 << 20
-	maxCacheLimit   = 3 << 30
-	minTextureLimit = 128 << 20
-	maxTextureLimit = 512 << 20
-	prefetchAhead   = 96
-	prefetchBehind  = 32
-	textureAhead    = 18
-	textureBehind   = 6
-	statusBarHeight = 30
+	minCacheLimit    = 256 << 20
+	maxCacheLimit    = 3 << 30
+	minTextureLimit  = 128 << 20
+	maxTextureLimit  = 512 << 20
+	prefetchDistance = 256
+	textureAhead     = 18
+	textureBehind    = 6
+	statusBarHeight  = 30
 )
 
 type entry struct {
@@ -334,7 +333,7 @@ func (v *viewer) touch(path string) {
 }
 
 func (v *viewer) store(img decoded) {
-	for len(v.order) >= 1+prefetchAhead+prefetchBehind+16 || v.cacheSize+img.bytes() > v.cacheLimit {
+	for len(v.order) >= 1+2*prefetchDistance+16 || v.cacheSize+img.bytes() > v.cacheLimit {
 		evict := 0
 		if v.index >= 0 && v.order[0] == v.images[v.index] && len(v.order) > 1 {
 			evict = 1
@@ -579,6 +578,13 @@ func (v *viewer) startDecode(path string, kind decodeKind) bool {
 	return true
 }
 
+// Give an odd slot to the current direction and reuse space at folder edges.
+func prefetchLimits(ahead, behind, slots int) (int, int) {
+	aheadLimit := min(prefetchDistance, ahead, (slots+1)/2)
+	behindLimit := min(prefetchDistance, behind, slots-aheadLimit)
+	return min(prefetchDistance, ahead, slots-behindLimit), behindLimit
+}
+
 func (v *viewer) prepare() {
 	target := v.images[v.index]
 	switched := false
@@ -594,30 +600,34 @@ func (v *viewer) prepare() {
 		}
 	}
 
-	var neighbors [prefetchAhead + prefetchBehind]int
+	var neighbors [2 * prefetchDistance]int
 	candidates := neighbors[:0]
 	var retained [1 + textureAhead + textureBehind]string
 	keep := append(retained[:0], v.visible)
-	aheadLimit, behindLimit := prefetchAhead, prefetchBehind
+	ahead, behind := len(v.images)-1-v.index, v.index
+	if v.direction < 0 {
+		ahead, behind = behind, ahead
+	}
+	slots := 2 * prefetchDistance
 	gpuAheadLimit, gpuBehindLimit := textureAhead, textureBehind
 	if v.texture != nil {
 		bounds := v.texture.Bounds()
 		bytes := bounds.Dx() * bounds.Dy() * 4
-		slots := max(3, v.cacheLimit/bytes)
-		aheadLimit, behindLimit = min(prefetchAhead, slots*3/4), min(prefetchBehind, max(1, slots/4-1))
+		slots = max(0, v.cacheLimit/bytes-1)
 		gpuSlots := max(3, v.textureLimit/bytes)
 		gpuAheadLimit, gpuBehindLimit = min(textureAhead, gpuSlots*3/4), min(textureBehind, max(1, gpuSlots/4-1))
 	}
-	for distance := 1; distance <= aheadLimit; distance++ {
+	aheadLimit, behindLimit := prefetchLimits(ahead, behind, slots)
+	for distance := 1; distance <= max(aheadLimit, behindLimit); distance++ {
 		ahead := v.index + distance*v.direction
-		if ahead >= 0 && ahead < len(v.images) {
+		if distance <= aheadLimit {
 			candidates = append(candidates, ahead)
 			if distance <= gpuAheadLimit {
 				keep = append(keep, v.images[ahead])
 			}
 		}
 		behind := v.index - distance*v.direction
-		if distance <= behindLimit && behind >= 0 && behind < len(v.images) {
+		if distance <= behindLimit {
 			candidates = append(candidates, behind)
 			if distance <= gpuBehindLimit {
 				keep = append(keep, v.images[behind])
@@ -648,13 +658,23 @@ func (v *viewer) prepare() {
 			}
 		}
 	}
+	free := v.prefetchSlots
+	for _, job := range v.jobs {
+		if job.kind == prefetchPreview {
+			free--
+		}
+	}
 	for _, i := range candidates {
+		if free == 0 {
+			break
+		}
 		path := v.images[i]
 		if _, ok := v.cache[path]; ok || v.textures[path] != nil || v.attempted[path] {
 			continue
 		}
 		if v.startDecode(path, prefetchPreview) {
 			v.attempted[path] = true
+			free--
 		}
 	}
 }
