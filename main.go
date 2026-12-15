@@ -274,6 +274,7 @@ type viewer struct {
 	zoom          float64
 	visible       string
 	presented     int
+	pendingImages []int
 	texture       *texture
 	textures      map[string]*texture
 	full          *texture
@@ -346,9 +347,28 @@ func (v *viewer) store(img decoded) {
 	v.touch(img.path)
 }
 
-func repeat(key ebiten.Key) bool {
-	ticks := inpututil.KeyPressDuration(key)
+func repeat(ticks int) bool {
 	return ticks == 1 || (ticks >= 20 && (ticks-20)%3 == 0)
+}
+
+func navigationInput(previous, next int, previousPressed, nextPressed bool) (direction, heldTicks int) {
+	// A press and release can both reach Ebitengine in one update. In that
+	// case KeyPressDuration returns zero even though the press was delivered.
+	if previousPressed {
+		previous = 1
+	}
+	if nextPressed {
+		next = 1
+	}
+	// A shorter hold is a newer press. Equal durations give no ordering.
+	switch {
+	case previous > 0 && (next == 0 || previous < next):
+		return -1, previous
+	case next > 0 && (previous == 0 || next < previous):
+		return 1, next
+	default:
+		return 0, 0
+	}
 }
 
 func (v *viewer) stepImage(direction, heldTicks int) {
@@ -356,16 +376,25 @@ func (v *viewer) stepImage(direction, heldTicks int) {
 		repeatDelayTicks = 25 // 400 ms after the first step at 60 updates/s.
 		repeatEveryTicks = 2
 	)
-	if heldTicks == 1 {
-		v.selectImage(v.index + direction)
+	if heldTicks == 1 && direction != 0 {
+		from := v.index
+		if n := len(v.pendingImages); n != 0 {
+			from = v.pendingImages[n-1]
+		}
+		if next := from + direction; next >= 0 && next < len(v.images) {
+			v.pendingImages = append(v.pendingImages, next)
+		}
+	}
+	// Updates can run several times before a draw. Keep taps in order and
+	// only repeat a held key once the selected image has been drawn.
+	if v.presented != v.index {
 		return
 	}
-	if heldTicks < repeatDelayTicks || (heldTicks-repeatDelayTicks)%repeatEveryTicks != 0 || v.index < 0 {
-		return
-	}
-	// Update may run more than once before Draw. Let each held-key step
-	// reach Draw before selecting the next image, even on a cache miss.
-	if v.presented == v.index || v.cache[v.images[v.index]].err != nil {
+	if len(v.pendingImages) > 0 {
+		next := v.pendingImages[0]
+		v.pendingImages = slices.Delete(v.pendingImages, 0, 1)
+		v.selectImage(next)
+	} else if heldTicks >= repeatDelayTicks && (heldTicks-repeatDelayTicks)%repeatEveryTicks == 0 && v.index >= 0 {
 		v.selectImage(v.index + direction)
 	}
 }
@@ -388,6 +417,7 @@ func (v *viewer) Update() error {
 			clear(v.attempted)
 			v.order, v.cacheSize = nil, 0
 			v.folder = f
+			v.pendingImages = nil
 			v.row, v.index, v.direction, v.zoom = 0, -1, 1, 0
 			v.status = ""
 			v.visible = ""
@@ -423,6 +453,7 @@ func (v *viewer) Update() error {
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyTab) {
 		v.browsing = !v.browsing
+		v.pendingImages = nil
 		if v.browsing && v.index >= 0 {
 			name := filepath.Base(v.images[v.index])
 			v.row = max(0, slices.IndexFunc(v.entries, func(e entry) bool { return !e.dir && e.name == name }))
@@ -443,12 +474,15 @@ func (v *viewer) Update() error {
 }
 
 func (v *viewer) handleNavigation() {
+	direction, heldTicks := navigationInput(
+		inpututil.KeyPressDuration(ebiten.KeyK),
+		inpututil.KeyPressDuration(ebiten.KeyJ),
+		inpututil.IsKeyJustPressed(ebiten.KeyK),
+		inpututil.IsKeyJustPressed(ebiten.KeyJ),
+	)
 	if v.browsing {
-		if repeat(ebiten.KeyK) {
-			v.row = max(0, v.row-1)
-		}
-		if repeat(ebiten.KeyJ) && v.row+1 < len(v.entries) {
-			v.row++
+		if len(v.entries) > 0 && repeat(heldTicks) {
+			v.row = min(len(v.entries)-1, max(0, v.row+direction))
 		}
 		parent := inpututil.IsKeyJustPressed(ebiten.KeyH) || inpututil.IsKeyJustPressed(ebiten.KeyBackspace)
 		enter := inpututil.IsKeyJustPressed(ebiten.KeyEnter)
@@ -467,18 +501,17 @@ func (v *viewer) handleNavigation() {
 		}
 		return
 	}
-	v.stepImage(-1, inpututil.KeyPressDuration(ebiten.KeyK))
-	v.stepImage(1, inpututil.KeyPressDuration(ebiten.KeyJ))
+	v.stepImage(direction, heldTicks)
 	if inpututil.IsKeyJustPressed(ebiten.Key0) {
 		v.zoom = 0
 	}
 	if inpututil.IsKeyJustPressed(ebiten.Key1) {
 		v.zoom = 1
 	}
-	if repeat(ebiten.KeyEqual) {
+	if repeat(inpututil.KeyPressDuration(ebiten.KeyEqual)) {
 		v.zoom = min(8, v.scale()*1.2)
 	}
-	if repeat(ebiten.KeyMinus) {
+	if repeat(inpututil.KeyPressDuration(ebiten.KeyMinus)) {
 		v.zoom = max(0.01, v.scale()/1.2)
 	}
 }
@@ -801,9 +834,13 @@ func (v *viewer) Draw(screen *ebiten.Image) {
 	v.label(bar, v.usageLabel, x, y, white)
 	statusArea := bar.SubImage(image.Rect(0, bar.Bounds().Min.Y, statusEnd, v.height)).(*ebiten.Image)
 	v.label(statusArea, status, 12, y, white)
-	if !v.browsing && v.index >= 0 && v.visible == v.images[v.index] {
-		v.presented = v.index
-		if !v.sample.start.IsZero() {
+	if !v.browsing && v.index >= 0 {
+		target := v.images[v.index]
+		shown := v.visible == target
+		if shown || v.cache[target].err != nil {
+			v.presented = v.index
+		}
+		if shown && !v.sample.start.IsZero() {
 			log.Printf("switch cache=%s draw_ms=%.2f image=%q", v.sample.cache,
 				float64(time.Since(v.sample.start))/float64(time.Millisecond), filepath.Base(v.visible))
 			v.sample = switchSample{}
