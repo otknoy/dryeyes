@@ -148,7 +148,7 @@ func loadImage(path string, viewport image.Point) (out decoded) {
 		out.err = err
 		return
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	cfg, format, err := image.DecodeConfig(file)
 	if err != nil {
 		out.err = err

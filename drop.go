@@ -21,7 +21,7 @@ func droppedPath(files fs.FS, dir string) (string, error) {
 				return "", err
 			}
 			local, given := file.(ebiten.AbsPather)
-			file.Close()
+			_ = file.Close()
 			if given {
 				return local.AbsPath(), nil
 			}
