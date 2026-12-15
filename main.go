@@ -39,6 +39,7 @@ const (
 	prefetchBehind  = 32
 	textureAhead    = 18
 	textureBehind   = 6
+	statusBarHeight = 30
 )
 
 type entry struct {
@@ -269,6 +270,7 @@ type viewer struct {
 	index         int
 	direction     int
 	browsing      bool
+	fullscreen    bool
 	row           int
 	width, height int
 	zoom          float64
@@ -449,7 +451,8 @@ func (v *viewer) Update() error {
 	default:
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyF) {
-		ebiten.SetFullscreen(!ebiten.IsFullscreen())
+		v.fullscreen = !ebiten.IsFullscreen()
+		ebiten.SetFullscreen(v.fullscreen)
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyTab) {
 		v.browsing = !v.browsing
@@ -569,7 +572,7 @@ func (v *viewer) startDecode(path string, kind decodeKind) bool {
 	job := decodeJob{path, v.folderID, kind}
 	viewport := image.Point{}
 	if kind != originalImage {
-		viewport = image.Pt(min(3840, max(1920, v.width)), min(2160, max(1080, v.height-30)))
+		viewport = image.Pt(min(3840, max(1920, v.width)), min(2160, max(1080, v.contentHeight())))
 	}
 	v.jobs = append(v.jobs, job)
 	go func() { v.results <- decodeResult{job, loadImage(path, viewport)} }()
@@ -753,6 +756,13 @@ func exifTransform(orientation int) ebiten.GeoM {
 	return matrix
 }
 
+func (v *viewer) contentHeight() int {
+	if v.fullscreen {
+		return v.height
+	}
+	return max(1, v.height-statusBarHeight)
+}
+
 func (v *viewer) scale() float64 {
 	if v.zoom > 0 {
 		return v.zoom
@@ -761,7 +771,7 @@ func (v *viewer) scale() float64 {
 		return 1
 	}
 	b := orientedSize(v.texture.original, v.texture.orientation)
-	return min(float64(v.width)/float64(b.X), float64(max(1, v.height-30))/float64(b.Y))
+	return min(float64(v.width)/float64(b.X), float64(v.contentHeight())/float64(b.Y))
 }
 
 func (v *viewer) label(screen *ebiten.Image, value string, x, y int, shade color.Color) {
@@ -778,7 +788,7 @@ func (v *viewer) Draw(screen *ebiten.Image) {
 	status := v.status
 	if v.browsing {
 		v.label(screen, v.path, 12, 8, white)
-		rows := max(1, (v.height-64)/24)
+		rows := max(1, (v.contentHeight()-34)/24)
 		start := max(0, v.row-rows+1)
 		for i := start; i < min(start+rows, len(v.entries)); i++ {
 			e := v.entries[i]
@@ -810,10 +820,10 @@ func (v *viewer) Draw(screen *ebiten.Image) {
 			opts.GeoM.Scale(1/float64(b.Dx()), 1/float64(b.Dy()))
 			opts.GeoM.Concat(exifTransform(shown.orientation))
 			opts.GeoM.Scale(w, h)
-			opts.GeoM.Translate((float64(v.width)-w)/2, (float64(v.height-30)-h)/2)
+			opts.GeoM.Translate((float64(v.width)-w)/2, (float64(v.contentHeight())-h)/2)
 			screen.DrawImage(shown.Image, opts)
 		}
-		if status == "" && v.index >= 0 {
+		if !v.fullscreen && status == "" && v.index >= 0 {
 			path := v.images[v.index]
 			status = fmt.Sprintf("%d / %d    %s", v.index+1, len(v.images), filepath.Base(path))
 			if img, ok := v.cache[path]; ok && img.err != nil {
@@ -824,16 +834,18 @@ func (v *viewer) Draw(screen *ebiten.Image) {
 			status += "    |    Tab  Browse"
 		}
 	}
-	bar := screen.SubImage(image.Rect(0, max(0, v.height-30), v.width, v.height)).(*ebiten.Image)
-	bar.Fill(color.RGBA{29, 31, 36, 255})
-	y := max(0, v.height-25)
-	face := &text.GoTextFace{Source: v.font, Size: 15}
-	width, _ := text.Measure(v.usageLabel, face, 0)
-	x := max(0, v.width-12-int(math.Ceil(width)))
-	statusEnd := max(0, x-16)
-	v.label(bar, v.usageLabel, x, y, white)
-	statusArea := bar.SubImage(image.Rect(0, bar.Bounds().Min.Y, statusEnd, v.height)).(*ebiten.Image)
-	v.label(statusArea, status, 12, y, white)
+	if !v.fullscreen {
+		bar := screen.SubImage(image.Rect(0, max(0, v.height-statusBarHeight), v.width, v.height)).(*ebiten.Image)
+		bar.Fill(color.RGBA{29, 31, 36, 255})
+		y := max(0, v.height-25)
+		face := &text.GoTextFace{Source: v.font, Size: 15}
+		width, _ := text.Measure(v.usageLabel, face, 0)
+		x := max(0, v.width-12-int(math.Ceil(width)))
+		statusEnd := max(0, x-16)
+		v.label(bar, v.usageLabel, x, y, white)
+		statusArea := bar.SubImage(image.Rect(0, bar.Bounds().Min.Y, statusEnd, v.height)).(*ebiten.Image)
+		v.label(statusArea, status, 12, y, white)
+	}
 	if !v.browsing && v.index >= 0 {
 		target := v.images[v.index]
 		shown := v.visible == target
@@ -850,8 +862,12 @@ func (v *viewer) Draw(screen *ebiten.Image) {
 
 func (v *viewer) Layout(width, height int) (int, int) {
 	scale := ebiten.Monitor().DeviceScaleFactor()
-	v.width = max(1, int(math.Round(float64(width)*scale)))
-	v.height = max(1, int(math.Round(float64(height)*scale)))
+	w := max(1, int(math.Round(float64(width)*scale)))
+	h := max(1, int(math.Round(float64(height)*scale)))
+	if w != v.width || h != v.height {
+		v.fullscreen = ebiten.IsFullscreen()
+	}
+	v.width, v.height = w, h
 	return v.width, v.height
 }
 
