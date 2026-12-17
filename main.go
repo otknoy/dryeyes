@@ -941,12 +941,14 @@ func memoryLimits() (int, int) {
 }
 
 func main() {
-	path := "."
 	if len(os.Args) > 2 {
 		log.Fatal("usage: flash [image-or-directory]")
 	}
+	path := "."
 	if len(os.Args) == 2 {
 		path = os.Args[1]
+	} else if home, err := os.UserHomeDir(); err == nil {
+		path = home
 	}
 	font, err := text.NewGoTextFaceSource(bytes.NewReader(goregular.TTF))
 	if err != nil {

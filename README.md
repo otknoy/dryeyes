@@ -13,7 +13,7 @@ go build -o flash .
 ./flash ~/Pictures
 ```
 
-Pass an image or folder path on the command line, or drag it onto the window. Flash supports **JPEG, PNG, and static WebP** and respects JPEG EXIF orientation.
+Without arguments, Flash opens your home directory. Pass an image or folder path on the command line, or drag it onto the window. Flash supports **JPEG, PNG, and static WebP** and respects JPEG EXIF orientation.
 
 ## ⌨️ Controls
 
