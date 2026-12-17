@@ -1,4 +1,4 @@
-module dryeyes
+module flash
 
 go 1.27.5
 

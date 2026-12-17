@@ -1,35 +1,35 @@
-# 👁️ dryeyes
+# ⚡ Flash
 
-**An image viewer so fast you'll forget to blink.**
-まばたきを忘れるほど高速な、Go製の画像ビューアー。
+**Fast Image Viewer** 💨
 
-## 📂 起動
+A fast Go image viewer for flipping through a folder of images.
 
-Go 1.27.5 以降でビルドできます。Linuxでの起動にはX11またはXWaylandと、対応するグラフィックスドライバーが必要です。
+## 🚀 Getting started
+
+Building requires Go 1.27.5 or later. Running Flash on Linux requires X11 or XWayland and a compatible graphics driver.
 
 ```sh
-go build -o dryeyes .
-./dryeyes ~/Pictures
+go build -o flash .
+./flash ~/Pictures
 ```
 
-画像やフォルダはパス指定でもドラッグ＆ドロップでも開けます。対応形式は **JPEG · PNG · 静止WebP** です。JPEGはEXIFの向きに合わせて表示します。
+Pass an image or folder path on the command line, or drag it onto the window. Flash supports **JPEG, PNG, and static WebP** and respects JPEG EXIF orientation.
 
-## ⌨️ 操作
+## ⌨️ Controls
 
-| キー | 操作 |
+| Key | Action |
 | --- | --- |
-| `j` / `k` | ビューアーで次／前の画像へ。長押しで連続送り |
-| `Tab` | 内蔵ファイラーを開く／閉じる |
-| `j` / `k` | ファイラーで下／上へ |
-| `h` / `l` | ファイラーで親／選択中の子フォルダへ |
-| `Enter` | ファイラーで選択中の画像やフォルダを開く |
-| `0` / `1`、`=` / `-` | ウィンドウに収める／等倍、拡大／縮小 |
-| `F`、`Q` | 全画面、終了 |
+| `j` / `k` | Next / previous image. Hold to keep going. ⏩ |
+| `Tab` | Toggle the built-in file browser |
+| `j` / `k` | Move down / up in the file browser |
+| `h` / `l` | Go to the parent folder / enter the selected folder |
+| `Enter` | Open the selected image or folder |
+| `0` / `1` | Fit to window / actual size |
+| `=` / `-` | Zoom in / out |
+| `F` / `Q` | Toggle fullscreen / quit |
 
-ウィンドウ表示では、下部にCPU使用率と常駐メモリ（RSS）を表示します。全画面ではステータスバーを隠し、マウスを2秒間動かさないとカーソルも隠します。
+The status bar shows CPU usage and resident memory (RSS). In fullscreen, the status bar is hidden, and the cursor disappears after two seconds without mouse movement.
 
-## ⚡ 見ている間に、次を準備
+## 🏎️ Preloading
 
-画像サイズとメモリに応じて前後それぞれ最大256枚を先読みし、近くの画像はGPU転送も先に手配します。大きなJPEGは縮小しながらデコードし、等倍や拡大で必要になれば原寸を読み込みます。
-
-*Eye drops sold separately. 💧 目薬は別売りです。*
+Flash preloads up to 256 images in each direction, depending on image size and available memory. It also prepares nearby images for the GPU ahead of time. Large JPEGs are downscaled during decoding, and Flash loads the full-resolution image when needed for actual-size viewing or zooming.

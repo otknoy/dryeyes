@@ -943,7 +943,7 @@ func memoryLimits() (int, int) {
 func main() {
 	path := "."
 	if len(os.Args) > 2 {
-		log.Fatal("usage: dryeyes [image-or-directory]")
+		log.Fatal("usage: flash [image-or-directory]")
 	}
 	if len(os.Args) == 2 {
 		path = os.Args[1]
@@ -956,6 +956,10 @@ func main() {
 	workers := min(6, max(1, runtime.GOMAXPROCS(0)-2), max(1, cacheLimit/(128<<20)))
 	ctx, stopUsage := context.WithCancel(context.Background())
 	samples := make(chan string, 1)
+	perf, set := os.LookupEnv("FLASH_PERF")
+	if !set {
+		perf = os.Getenv("DRYEYES_PERF")
+	}
 	v := &viewer{
 		usageSamples:  samples,
 		usageLabel:    "CPU …   RSS …",
@@ -970,14 +974,14 @@ func main() {
 		index:         -1,
 		direction:     1,
 		font:          font,
-		perf:          os.Getenv("DRYEYES_PERF") == "true",
+		perf:          perf == "true",
 	}
 	if v.perf {
 		log.Printf("cache_cpu_mib=%d cache_gpu_mib=%d prefetch_workers=%d", cacheLimit>>20, textureLimit>>20, workers)
 	}
 	v.open(path)
 	go sampleUsage(ctx, samples)
-	ebiten.SetWindowTitle("dryeyes")
+	ebiten.SetWindowTitle("Flash")
 	ebiten.SetWindowSize(1100, 760)
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
 	err = ebiten.RunGame(v)
