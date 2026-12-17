@@ -1,6 +1,35 @@
 package main
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
+
+func TestToggleHidden(t *testing.T) {
+	v := viewer{
+		folder: folder{entries: []entry{{".folder", true}, {".hidden.png", false}, {"visible.png", false}}},
+		index:  0,
+	}
+	v.entries, v.images = v.folder.visibleEntries(v.showHidden)
+	if len(v.entries) != 1 || !slices.Equal(v.images, []string{"visible.png"}) {
+		t.Fatalf("default entries = %v, images = %v", v.entries, v.images)
+	}
+
+	v.toggleHidden()
+	if len(v.entries) != 3 || !slices.Equal(v.images, []string{".hidden.png", "visible.png"}) ||
+		v.row != 2 || v.index != 1 {
+		t.Fatalf("shown entries = %v, images = %v, row = %d, index = %d", v.entries, v.images, v.row, v.index)
+	}
+
+	v.selectImage(0)
+	v.visible = ".hidden.png"
+	v.toggleHidden()
+	if len(v.entries) != 1 || !slices.Equal(v.images, []string{"visible.png"}) ||
+		v.row != 0 || v.index != 0 || v.visible != "" {
+		t.Fatalf("hidden entries = %v, images = %v, row = %d, index = %d, visible = %q",
+			v.entries, v.images, v.row, v.index, v.visible)
+	}
+}
 
 func TestOverlappingNavigationKeys(t *testing.T) {
 	cases := []struct {
@@ -21,7 +50,7 @@ func TestOverlappingNavigationKeys(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			v := viewer{folder: folder{images: []string{"a", "b", "c"}}, index: 1, presented: 1}
+			v := viewer{images: []string{"a", "b", "c"}, index: 1, presented: 1}
 			direction, heldTicks := navigationInput(tc.previous, tc.next, tc.previousPressed, tc.nextPressed)
 			v.stepImage(direction, heldTicks)
 			if v.index != tc.wantIndex {
@@ -33,7 +62,7 @@ func TestOverlappingNavigationKeys(t *testing.T) {
 
 func TestRapidTapsWaitForEachDraw(t *testing.T) {
 	images := make([]string, 12)
-	v := viewer{folder: folder{images: images}, index: 0, presented: 0}
+	v := viewer{images: images, index: 0, presented: 0}
 	for range 11 {
 		v.stepImage(1, 1)
 	}

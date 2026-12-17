@@ -50,7 +50,6 @@ type entry struct {
 type folder struct {
 	path, selected string
 	entries        []entry
-	images         []string
 	err            error
 	showViewer     bool
 }
@@ -93,15 +92,23 @@ func readFolder(path string) folder {
 		}
 		return cmp.Or(cmp.Compare(strings.ToLower(a.name), strings.ToLower(b.name)), cmp.Compare(a.name, b.name))
 	})
-	for _, e := range f.entries {
-		if !e.dir {
-			f.images = append(f.images, filepath.Join(path, e.name))
-		}
-	}
-	if f.selected != "" && !slices.Contains(f.images, f.selected) {
+	if f.selected != "" && !slices.Contains(f.entries, entry{name: filepath.Base(f.selected)}) {
 		f.err = fmt.Errorf("unsupported image: %s", filepath.Base(f.selected))
 	}
 	return f
+}
+
+func (f folder) visibleEntries(showHidden bool) (entries []entry, images []string) {
+	for _, e := range f.entries {
+		if !showHidden && strings.HasPrefix(e.name, ".") {
+			continue
+		}
+		entries = append(entries, e)
+		if !e.dir {
+			images = append(images, filepath.Join(f.path, e.name))
+		}
+	}
+	return entries, images
 }
 
 func supported(name string) bool {
@@ -275,6 +282,9 @@ func (c *fullscreenCursor) update(fullscreen bool, position image.Point, now tim
 
 type viewer struct {
 	folder
+	entries       []entry
+	images        []string
+	showHidden    bool
 	folderID      uint64
 	attempted     map[string]bool
 	scan          <-chan folder
@@ -309,6 +319,38 @@ type viewer struct {
 	sample        switchSample
 	usageSamples  <-chan string
 	usageLabel    string
+}
+
+func (v *viewer) toggleHidden() {
+	var selectedImage string
+	if v.index >= 0 {
+		selectedImage = v.images[v.index]
+	}
+	var selectedEntry entry
+	if v.row < len(v.entries) {
+		selectedEntry = v.entries[v.row]
+	}
+
+	v.showHidden = !v.showHidden
+	v.entries, v.images = v.folder.visibleEntries(v.showHidden)
+	v.row = max(0, slices.Index(v.entries, selectedEntry))
+	v.index = slices.Index(v.images, selectedImage)
+	v.pendingImages = nil
+	v.presented = -1
+	v.status = ""
+	if !slices.Contains(v.images, v.visible) {
+		v.visible = ""
+		v.texture = nil
+		v.releaseOriginal()
+	}
+	if v.index < 0 {
+		v.zoom = 0
+		v.selectImage(0)
+	}
+	if len(v.images) == 0 {
+		v.browsing = true
+		v.status = "No supported images in this folder"
+	}
 }
 
 func (v *viewer) open(path string) {
@@ -439,6 +481,10 @@ func (v *viewer) Update() error {
 			clear(v.attempted)
 			v.order, v.cacheSize = nil, 0
 			v.folder = f
+			if f.selected != "" && strings.HasPrefix(filepath.Base(f.selected), ".") {
+				v.showHidden = true
+			}
+			v.entries, v.images = f.visibleEntries(v.showHidden)
 			v.pendingImages = nil
 			v.row, v.index, v.direction, v.zoom = 0, -1, 1, 0
 			v.status = ""
@@ -484,6 +530,9 @@ func (v *viewer) Update() error {
 		}
 	}
 	if v.scan == nil {
+		if inpututil.IsKeyJustPressed(ebiten.KeyA) {
+			v.toggleHidden()
+		}
 		v.handleNavigation()
 	}
 
@@ -862,7 +911,7 @@ func (v *viewer) Draw(screen *ebiten.Image) {
 			v.label(screen, name, 12, 32+(i-start)*24, white)
 		}
 		if status == "" {
-			status = "j/k  Select     h/l  Parent/Child     Enter  Open     Tab  Viewer"
+			status = "j/k  Select    h/l  Parent/Child    Enter  Open    a  Hidden    Tab  Viewer"
 		}
 	} else {
 		if v.texture != nil {

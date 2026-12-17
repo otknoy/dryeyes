@@ -15,12 +15,15 @@ go build -o flash .
 
 Without arguments, Flash opens your home directory. Pass an image or folder path on the command line, or drag it onto the window. Flash supports **JPEG, PNG, and static WebP** and respects JPEG EXIF orientation.
 
+Files and folders whose names start with a dot are hidden by default. Opening a hidden image directly enables their display.
+
 ## ⌨️ Controls
 
 | Key | Action |
 | --- | --- |
 | `j` / `k` | Next / previous image. Hold to keep going. ⏩ |
 | `Tab` | Toggle the built-in file browser |
+| `a` | Show / hide dotfiles and dotfolders |
 | `j` / `k` | Move down / up in the file browser |
 | `h` / `l` | Go to the parent folder / enter the selected folder |
 | `Enter` | Open the selected image or folder |
