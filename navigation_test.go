@@ -46,7 +46,7 @@ func TestToggleHidden(t *testing.T) {
 		folder: folder{entries: []entry{{".folder", true}, {".hidden.png", false}, {"visible.png", false}}},
 		index:  0,
 	}
-	v.entries, v.images = v.folder.visibleEntries(v.showHidden)
+	v.entries, v.images = v.visibleEntries(v.showHidden)
 	if len(v.entries) != 1 || !slices.Equal(v.images, []string{"visible.png"}) {
 		t.Fatalf("default entries = %v, images = %v", v.entries, v.images)
 	}

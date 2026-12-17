@@ -340,7 +340,7 @@ func (v *viewer) toggleHidden() {
 	}
 
 	v.showHidden = !v.showHidden
-	v.entries, v.images = v.folder.visibleEntries(v.showHidden)
+	v.entries, v.images = v.visibleEntries(v.showHidden)
 	v.row = max(0, slices.Index(v.entries, selectedEntry))
 	v.index = slices.Index(v.images, selectedImage)
 	v.pendingImages = nil
