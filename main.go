@@ -266,6 +266,42 @@ func (v *viewer) stepImage(direction, heldTicks int) {
 	}
 }
 
+func (v *viewer) applyFolder(f folder) {
+	if f.err != nil {
+		v.status = f.err.Error()
+		return
+	}
+
+	v.folderID++
+	clear(v.cache)
+	clear(v.attempted)
+	v.order, v.cacheSize = nil, 0
+	v.folder = f
+	if f.selected != "" && strings.HasPrefix(filepath.Base(f.selected), ".") {
+		v.showHidden = true
+	}
+	v.entries, v.images = f.visibleEntries(v.showHidden)
+	v.pendingImages = nil
+	v.row, v.index, v.direction, v.zoom = 0, -1, 1, 0
+	v.status = ""
+	v.visible = ""
+	v.texture = nil
+	v.releaseOriginal()
+	for _, texture := range v.textures {
+		texture.Deallocate()
+	}
+	clear(v.textures)
+	if len(v.images) == 0 {
+		v.status = "No supported images in this folder"
+		v.browsing = true
+		return
+	}
+	if f.showViewer {
+		v.browsing = false
+	}
+	v.selectImage(max(0, slices.Index(v.images, f.selected)))
+}
+
 func (v *viewer) Update() error {
 	if files := ebiten.DroppedFiles(); files != nil {
 		done := make(chan folder, 1)
@@ -276,38 +312,7 @@ func (v *viewer) Update() error {
 	select {
 	case f := <-v.scan:
 		v.scan = nil
-		if f.err != nil {
-			v.status = f.err.Error()
-		} else {
-			v.folderID++
-			clear(v.cache)
-			clear(v.attempted)
-			v.order, v.cacheSize = nil, 0
-			v.folder = f
-			if f.selected != "" && strings.HasPrefix(filepath.Base(f.selected), ".") {
-				v.showHidden = true
-			}
-			v.entries, v.images = f.visibleEntries(v.showHidden)
-			v.pendingImages = nil
-			v.row, v.index, v.direction, v.zoom = 0, -1, 1, 0
-			v.status = ""
-			v.visible = ""
-			v.texture = nil
-			v.releaseOriginal()
-			for _, texture := range v.textures {
-				texture.Deallocate()
-			}
-			clear(v.textures)
-			if len(v.images) == 0 {
-				v.status = "No supported images in this folder"
-				v.browsing = true
-			} else {
-				if f.showViewer {
-					v.browsing = false
-				}
-				v.selectImage(max(0, slices.Index(v.images, f.selected)))
-			}
-		}
+		v.applyFolder(f)
 	default:
 	}
 
