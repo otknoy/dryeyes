@@ -39,44 +39,41 @@ func (c *fullscreenCursor) update(fullscreen bool, position image.Point, now tim
 }
 
 type viewer struct {
-	folder
-	entries       []entry
-	images        []string
-	showHidden    bool
-	folderID      uint64
-	attempted     map[string]bool
-	scan          <-chan folder
-	results       chan decodeResult
-	jobs          []decodeJob
-	prefetchSlots int
-	cache         map[string]decoded
-	cacheSize     int
-	cacheLimit    int
-	textureLimit  int
-	order         []string
-	index         int
-	direction     int
-	browsing      bool
-	fullscreen    bool
-	cursor        fullscreenCursor
-	row           int
-	width, height int
-	zoom          float64
-	visible       string
-	presented     int
-	pendingImages []int
-	texture       *texture
-	textures      map[string]*texture
-	full          *texture
-	fullErr       error
-	status        string
-	font          *text.GoTextFaceSource
-	uploadTarget  *ebiten.Image
-	uploaded      bool
-	perf          bool
-	sample        switchSample
-	usageSamples  <-chan string
-	usageLabel    string
+	folder         folder
+	visibleEntries []entry
+	images         []string
+	showHidden     bool
+	folderID       uint64
+	attempted      map[string]bool
+	scan           <-chan folder
+	results        chan decodeResult
+	jobs           []decodeJob
+	prefetchSlots  int
+	cache          previewCache
+	textureLimit   int
+	index          int
+	direction      int
+	browsing       bool
+	fullscreen     bool
+	cursor         fullscreenCursor
+	row            int
+	width, height  int
+	zoom           float64
+	visible        string
+	presented      int
+	pendingImages  []int
+	texture        *texture
+	textures       map[string]*texture
+	full           *texture
+	fullErr        error
+	status         string
+	font           *text.GoTextFaceSource
+	uploadTarget   *ebiten.Image
+	uploaded       bool
+	perf           bool
+	sample         switchSample
+	usageSamples   <-chan string
+	usageLabel     string
 }
 
 func (v *viewer) toggleHidden() {
@@ -85,13 +82,13 @@ func (v *viewer) toggleHidden() {
 		selectedImage = v.images[v.index]
 	}
 	var selectedEntry entry
-	if v.row < len(v.entries) {
-		selectedEntry = v.entries[v.row]
+	if v.row < len(v.visibleEntries) {
+		selectedEntry = v.visibleEntries[v.row]
 	}
 
 	v.showHidden = !v.showHidden
-	v.entries, v.images = v.visibleEntries(v.showHidden)
-	v.row = max(0, slices.Index(v.entries, selectedEntry))
+	v.visibleEntries, v.images = v.folder.visibleEntries(v.showHidden)
+	v.row = max(0, slices.Index(v.visibleEntries, selectedEntry))
 	v.index = slices.Index(v.images, selectedImage)
 	v.pendingImages = nil
 	v.presented = -1
@@ -136,7 +133,7 @@ func (v *viewer) selectImage(index int) {
 			cache := "miss"
 			if v.textures[path] != nil || v.visible == path {
 				cache = "texture"
-			} else if img, ok := v.cache[path]; ok && img.err == nil {
+			} else if img, ok := v.cache.get(path); ok && img.err == nil {
 				cache = "decoded"
 			}
 			v.sample = switchSample{time.Now(), cache}
@@ -205,14 +202,13 @@ func (v *viewer) applyFolder(f folder) {
 	}
 
 	v.folderID++
-	clear(v.cache)
+	v.cache.reset()
 	clear(v.attempted)
-	v.order, v.cacheSize = nil, 0
 	v.folder = f
 	if f.selected != "" && strings.HasPrefix(filepath.Base(f.selected), ".") {
 		v.showHidden = true
 	}
-	v.entries, v.images = f.visibleEntries(v.showHidden)
+	v.visibleEntries, v.images = f.visibleEntries(v.showHidden)
 	v.pendingImages = nil
 	v.row, v.index, v.direction, v.zoom = 0, -1, 1, 0
 	v.status = ""
@@ -266,7 +262,7 @@ func (v *viewer) Update() error {
 		v.pendingImages = nil
 		if v.browsing && v.index >= 0 {
 			name := filepath.Base(v.images[v.index])
-			v.row = max(0, slices.IndexFunc(v.entries, func(e entry) bool { return !e.dir && e.name == name }))
+			v.row = max(0, slices.IndexFunc(v.visibleEntries, func(e entry) bool { return !e.dir && e.name == name }))
 		}
 	}
 	if v.scan == nil {
@@ -310,17 +306,17 @@ func (v *viewer) handleNavigation() {
 		inpututil.IsKeyJustPressed(ebiten.KeyJ),
 	)
 	if v.browsing {
-		if len(v.entries) > 0 && repeat(heldTicks) {
-			v.row = min(len(v.entries)-1, max(0, v.row+direction))
+		if len(v.visibleEntries) > 0 && repeat(heldTicks) {
+			v.row = min(len(v.visibleEntries)-1, max(0, v.row+direction))
 		}
 		parent := inpututil.IsKeyJustPressed(ebiten.KeyH) || inpututil.IsKeyJustPressed(ebiten.KeyBackspace)
 		enter := inpututil.IsKeyJustPressed(ebiten.KeyEnter)
 		child := inpututil.IsKeyJustPressed(ebiten.KeyL)
-		if parent && v.path != "" {
-			v.open(filepath.Dir(v.path))
-		} else if (enter || child) && v.row < len(v.entries) {
-			e := v.entries[v.row]
-			path := filepath.Join(v.path, e.name)
+		if parent && v.folder.path != "" {
+			v.open(filepath.Dir(v.folder.path))
+		} else if (enter || child) && v.row < len(v.visibleEntries) {
+			e := v.visibleEntries[v.row]
+			path := filepath.Join(v.folder.path, e.name)
 			if e.dir {
 				v.open(path)
 			} else if enter {

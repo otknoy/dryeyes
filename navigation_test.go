@@ -46,24 +46,24 @@ func TestToggleHidden(t *testing.T) {
 		folder: folder{entries: []entry{{".folder", true}, {".hidden.png", false}, {"visible.png", false}}},
 		index:  0,
 	}
-	v.entries, v.images = v.visibleEntries(v.showHidden)
-	if len(v.entries) != 1 || !slices.Equal(v.images, []string{"visible.png"}) {
-		t.Fatalf("default entries = %v, images = %v", v.entries, v.images)
+	v.visibleEntries, v.images = v.folder.visibleEntries(v.showHidden)
+	if len(v.visibleEntries) != 1 || !slices.Equal(v.images, []string{"visible.png"}) {
+		t.Fatalf("default entries = %v, images = %v", v.visibleEntries, v.images)
 	}
 
 	v.toggleHidden()
-	if len(v.entries) != 3 || !slices.Equal(v.images, []string{".hidden.png", "visible.png"}) ||
+	if len(v.visibleEntries) != 3 || !slices.Equal(v.images, []string{".hidden.png", "visible.png"}) ||
 		v.row != 2 || v.index != 1 {
-		t.Fatalf("shown entries = %v, images = %v, row = %d, index = %d", v.entries, v.images, v.row, v.index)
+		t.Fatalf("shown entries = %v, images = %v, row = %d, index = %d", v.visibleEntries, v.images, v.row, v.index)
 	}
 
 	v.selectImage(0)
 	v.visible = ".hidden.png"
 	v.toggleHidden()
-	if len(v.entries) != 1 || !slices.Equal(v.images, []string{"visible.png"}) ||
+	if len(v.visibleEntries) != 1 || !slices.Equal(v.images, []string{"visible.png"}) ||
 		v.row != 0 || v.index != 0 || v.visible != "" {
 		t.Fatalf("hidden entries = %v, images = %v, row = %d, index = %d, visible = %q",
-			v.entries, v.images, v.row, v.index, v.visible)
+			v.visibleEntries, v.images, v.row, v.index, v.visible)
 	}
 }
 

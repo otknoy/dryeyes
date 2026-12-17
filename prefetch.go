@@ -33,29 +33,6 @@ type decodeResult struct {
 	decoded
 }
 
-func (v *viewer) touch(path string) {
-	if i := slices.Index(v.order, path); i >= 0 {
-		v.order = slices.Delete(v.order, i, i+1)
-	}
-	v.order = append(v.order, path)
-}
-
-func (v *viewer) store(img decoded) {
-	for len(v.order) >= 1+2*prefetchDistance+16 || v.cacheSize+img.bytes() > v.cacheLimit {
-		evict := 0
-		if v.index >= 0 && v.order[0] == v.images[v.index] && len(v.order) > 1 {
-			evict = 1
-		}
-		oldest := v.order[evict]
-		v.order = slices.Delete(v.order, evict, evict+1)
-		v.cacheSize -= v.cache[oldest].bytes()
-		delete(v.cache, oldest)
-	}
-	v.cache[img.path] = img
-	v.cacheSize += img.bytes()
-	v.touch(img.path)
-}
-
 func (v *viewer) finishDecode(result decodeResult) {
 	i := slices.Index(v.jobs, result.job)
 	v.jobs = slices.Delete(v.jobs, i, i+1)
@@ -68,7 +45,11 @@ func (v *viewer) finishDecode(result decodeResult) {
 			float64(result.prepareTime)/float64(time.Millisecond), filepath.Base(result.path))
 	}
 	if result.job.kind != originalImage {
-		v.store(result.decoded)
+		var selected string
+		if v.index >= 0 {
+			selected = v.images[v.index]
+		}
+		v.cache.store(result.decoded, selected)
 		return
 	}
 	if v.index < 0 || result.path != v.images[v.index] || result.path != v.visible || !v.needsOriginal() {
@@ -115,6 +96,31 @@ func prefetchLimits(ahead, behind, slots int) (int, int) {
 	return min(prefetchDistance, ahead, slots-behindLimit), behindLimit
 }
 
+func prefetchCandidates(images []string, index, direction, slots, gpuAheadLimit, gpuBehindLimit int, candidates []int, keep []string) ([]int, []string) {
+	ahead, behind := len(images)-1-index, index
+	if direction < 0 {
+		ahead, behind = behind, ahead
+	}
+	aheadLimit, behindLimit := prefetchLimits(ahead, behind, slots)
+	for distance := 1; distance <= max(aheadLimit, behindLimit); distance++ {
+		ahead := index + distance*direction
+		if distance <= aheadLimit {
+			candidates = append(candidates, ahead)
+			if distance <= gpuAheadLimit {
+				keep = append(keep, images[ahead])
+			}
+		}
+		behind := index - distance*direction
+		if distance <= behindLimit {
+			candidates = append(candidates, behind)
+			if distance <= gpuBehindLimit {
+				keep = append(keep, images[behind])
+			}
+		}
+	}
+	return candidates, keep
+}
+
 func (v *viewer) prepare() {
 	target := v.images[v.index]
 	switched := false
@@ -124,8 +130,8 @@ func (v *viewer) prepare() {
 			v.texture = next
 			v.visible = target
 			switched = true
-			if _, ok := v.cache[target]; ok {
-				v.touch(target)
+			if _, ok := v.cache.get(target); ok {
+				v.cache.touch(target)
 			}
 		}
 	}
@@ -134,36 +140,16 @@ func (v *viewer) prepare() {
 	candidates := neighbors[:0]
 	var retained [1 + textureAhead + textureBehind]string
 	keep := append(retained[:0], v.visible)
-	ahead, behind := len(v.images)-1-v.index, v.index
-	if v.direction < 0 {
-		ahead, behind = behind, ahead
-	}
 	slots := 2 * prefetchDistance
 	gpuAheadLimit, gpuBehindLimit := textureAhead, textureBehind
 	if v.texture != nil {
 		bounds := v.texture.Bounds()
 		bytes := bounds.Dx() * bounds.Dy() * 4
-		slots = max(0, v.cacheLimit/bytes-1)
+		slots = max(0, v.cache.limit/bytes-1)
 		gpuSlots := max(3, v.textureLimit/bytes)
 		gpuAheadLimit, gpuBehindLimit = min(textureAhead, gpuSlots*3/4), min(textureBehind, max(1, gpuSlots/4-1))
 	}
-	aheadLimit, behindLimit := prefetchLimits(ahead, behind, slots)
-	for distance := 1; distance <= max(aheadLimit, behindLimit); distance++ {
-		ahead := v.index + distance*v.direction
-		if distance <= aheadLimit {
-			candidates = append(candidates, ahead)
-			if distance <= gpuAheadLimit {
-				keep = append(keep, v.images[ahead])
-			}
-		}
-		behind := v.index - distance*v.direction
-		if distance <= behindLimit {
-			candidates = append(candidates, behind)
-			if distance <= gpuBehindLimit {
-				keep = append(keep, v.images[behind])
-			}
-		}
-	}
+	candidates, keep = prefetchCandidates(v.images, v.index, v.direction, slots, gpuAheadLimit, gpuBehindLimit, candidates, keep)
 	for path, texture := range v.textures {
 		if !slices.Contains(keep, path) {
 			texture.Deallocate()
@@ -171,7 +157,7 @@ func (v *viewer) prepare() {
 		}
 	}
 	if target != v.visible {
-		if _, ok := v.cache[target]; !ok {
+		if _, ok := v.cache.get(target); !ok {
 			v.startDecode(target, selectedPreview)
 		}
 	} else {
@@ -199,7 +185,7 @@ func (v *viewer) prepare() {
 			break
 		}
 		path := v.images[i]
-		if _, ok := v.cache[path]; ok || v.textures[path] != nil || v.attempted[path] {
+		if _, ok := v.cache.get(path); ok || v.textures[path] != nil || v.attempted[path] {
 			continue
 		}
 		if v.startDecode(path, prefetchPreview) {

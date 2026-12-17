@@ -44,7 +44,7 @@ func (v *viewer) prepareTexture(path string, speculative bool) *texture {
 	if ready := v.textures[path]; ready != nil {
 		return ready
 	}
-	img, ok := v.cache[path]
+	img, ok := v.cache.get(path)
 	if !ok || img.err != nil {
 		return nil
 	}
@@ -64,8 +64,7 @@ func (v *viewer) prepareTexture(path string, speculative bool) *texture {
 	}
 	ready, err := newTexture(img)
 	if err != nil {
-		img.err = err
-		v.cache[path] = img
+		v.cache.setError(path, err)
 		return nil
 	}
 	v.textures[path] = ready
@@ -149,11 +148,11 @@ func (v *viewer) Draw(screen *ebiten.Image) {
 	white := color.RGBA{237, 239, 244, 255}
 	status := v.status
 	if v.browsing {
-		v.label(screen, v.path, 12, 8, white)
+		v.label(screen, v.folder.path, 12, 8, white)
 		rows := max(1, (v.contentHeight()-34)/24)
 		start := max(0, v.row-rows+1)
-		for i := start; i < min(start+rows, len(v.entries)); i++ {
-			e := v.entries[i]
+		for i := start; i < min(start+rows, len(v.visibleEntries)); i++ {
+			e := v.visibleEntries[i]
 			name := e.name
 			if e.dir {
 				name += "/"
@@ -188,7 +187,7 @@ func (v *viewer) Draw(screen *ebiten.Image) {
 		if !v.fullscreen && status == "" && v.index >= 0 {
 			path := v.images[v.index]
 			status = fmt.Sprintf("%d / %d    %s", v.index+1, len(v.images), filepath.Base(path))
-			if img, ok := v.cache[path]; ok && img.err != nil {
+			if img, ok := v.cache.get(path); ok && img.err != nil {
 				status += "    " + img.err.Error()
 			} else if path == v.visible && v.fullErr != nil && v.needsOriginal() {
 				status += "    " + v.fullErr.Error()
@@ -211,7 +210,8 @@ func (v *viewer) Draw(screen *ebiten.Image) {
 	if !v.browsing && v.index >= 0 {
 		target := v.images[v.index]
 		shown := v.visible == target
-		if shown || v.cache[target].err != nil {
+		preview, _ := v.cache.get(target)
+		if shown || preview.err != nil {
 			v.presented = v.index
 		}
 		if shown && !v.sample.start.IsZero() {
