@@ -76,6 +76,7 @@ func main() {
 	ebiten.SetWindowTitle("Flash")
 	ebiten.SetWindowSize(1100, 760)
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
+	ebiten.SetScreenClearedEveryFrame(false)
 	err = ebiten.RunGame(v)
 	stopUsage()
 	if err != nil {

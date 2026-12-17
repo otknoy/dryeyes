@@ -82,11 +82,18 @@ func (v *viewer) startDecode(path string, kind decodeKind) bool {
 	job := decodeJob{path, v.folderID, kind}
 	viewport := image.Point{}
 	if kind != originalImage {
-		viewport = image.Pt(min(3840, max(1920, v.width)), min(2160, max(1080, v.contentHeight())))
+		viewport = v.previewViewport()
 	}
 	v.jobs = append(v.jobs, job)
 	go func() { v.results <- decodeResult{job, loadImage(path, viewport)} }()
 	return true
+}
+
+func (v *viewer) previewViewport() image.Point {
+	if v.width <= 0 || v.height <= 0 {
+		return image.Pt(1920, 1080)
+	}
+	return image.Pt(min(3840, v.width), min(2160, v.contentHeight()))
 }
 
 // Give an odd slot to the current direction and reuse space at folder edges.
@@ -123,6 +130,7 @@ func prefetchCandidates(images []string, index, direction, slots, gpuAheadLimit,
 
 func (v *viewer) prepare() {
 	target := v.images[v.index]
+	firstPreview := v.visible == ""
 	switched := false
 	if target != v.visible {
 		if next := v.prepareTexture(target, false); next != nil {
@@ -133,6 +141,17 @@ func (v *viewer) prepare() {
 			if _, ok := v.cache.get(target); ok {
 				v.cache.touch(target)
 			}
+		}
+	}
+	// Give the first image the available CPU and memory bandwidth before
+	// starting speculative work in a newly opened folder.
+	if firstPreview {
+		if switched {
+			return
+		}
+		if _, cached := v.cache.get(target); !cached {
+			v.startDecode(target, selectedPreview)
+			return
 		}
 	}
 

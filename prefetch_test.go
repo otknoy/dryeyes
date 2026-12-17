@@ -1,9 +1,32 @@
 package main
 
 import (
+	"image"
+	"path/filepath"
 	"slices"
 	"testing"
 )
+
+func TestPreviewViewport(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		width, height int
+		fullscreen    bool
+		want          image.Point
+	}{
+		{"before layout", 0, 0, false, image.Pt(1920, 1080)},
+		{"default window", 1100, 760, false, image.Pt(1100, 730)},
+		{"fullscreen", 1920, 1080, true, image.Pt(1920, 1080)},
+		{"large display", 5120, 2880, true, image.Pt(3840, 2160)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := viewer{width: tc.width, height: tc.height, fullscreen: tc.fullscreen}
+			if got := v.previewViewport(); got != tc.want {
+				t.Fatalf("preview viewport = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
 
 func TestPrefetchLimits(t *testing.T) {
 	tests := []struct {
@@ -47,4 +70,31 @@ func TestPrefetchCandidates(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestPreparePrioritizesFirstPreview(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "first.jpg")
+	neighbor := filepath.Join(dir, "next.jpg")
+	v := viewer{
+		images:        []string{target, neighbor},
+		direction:     1,
+		prefetchSlots: 1,
+		results:       make(chan decodeResult, 2),
+		attempted:     make(map[string]bool),
+	}
+	v.prepare()
+	if len(v.jobs) != 1 || v.jobs[0].kind != selectedPreview || v.jobs[0].path != target {
+		t.Fatalf("jobs before the first preview: %v", v.jobs)
+	}
+	first := <-v.results
+	if first.err == nil {
+		t.Fatal("missing first image unexpectedly decoded")
+	}
+	v.finishDecode(first)
+	v.prepare()
+	if len(v.jobs) != 1 || v.jobs[0].kind != prefetchPreview || v.jobs[0].path != neighbor {
+		t.Fatalf("jobs after the first preview failed: %v", v.jobs)
+	}
+	<-v.results
 }

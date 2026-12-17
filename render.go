@@ -144,9 +144,74 @@ func (v *viewer) label(screen *ebiten.Image, value string, x, y int, shade color
 
 func (v *viewer) Draw(screen *ebiten.Image) {
 	v.uploaded = false
+	frame := v.frameState(screen)
+	if frame != v.lastFrame {
+		v.drawFrame(frame)
+		v.lastFrame = frame
+	}
+	if !v.browsing && v.index >= 0 {
+		target := v.images[v.index]
+		shown := v.visible == target
+		preview, _ := v.cache.get(target)
+		if shown || preview.err != nil {
+			v.presented = v.index
+		}
+		if shown && !v.sample.start.IsZero() {
+			log.Printf("switch cache=%s draw_ms=%.2f image=%q", v.sample.cache,
+				float64(time.Since(v.sample.start))/float64(time.Millisecond), filepath.Base(v.visible))
+			v.sample = switchSample{}
+		}
+	}
+}
+
+type frameState struct {
+	screen               *ebiten.Image
+	width, height        int
+	browsing, fullscreen bool
+	listingVersion       uint64
+	row, index, count    int
+	zoom                 float64
+	preview, full        *texture
+	status, usage        string
+	selected, imageError string
+}
+
+func (v *viewer) frameState(screen *ebiten.Image) frameState {
+	frame := frameState{
+		screen: screen, width: v.width, height: v.height,
+		browsing: v.browsing, fullscreen: v.fullscreen,
+	}
+	if !v.fullscreen {
+		frame.status = v.status
+		frame.usage = v.usageLabel
+	}
+	if v.browsing {
+		frame.listingVersion = v.listingVersion
+		frame.row = v.row
+		return frame
+	}
+	frame.preview = v.texture
+	frame.zoom = v.zoom
+	if v.full != nil && v.needsOriginal() {
+		frame.full = v.full
+	}
+	if !v.fullscreen && v.status == "" && v.index >= 0 {
+		frame.index, frame.count = v.index, len(v.images)
+		frame.selected = v.images[v.index]
+		if preview, ok := v.cache.get(frame.selected); ok && preview.err != nil {
+			frame.imageError = preview.err.Error()
+		} else if frame.selected == v.visible && v.fullErr != nil && v.needsOriginal() {
+			frame.imageError = v.fullErr.Error()
+		}
+	}
+	return frame
+}
+
+func (v *viewer) drawFrame(frame frameState) {
+	screen := frame.screen
 	screen.Fill(color.RGBA{19, 20, 23, 255})
 	white := color.RGBA{237, 239, 244, 255}
-	status := v.status
+	status := frame.status
 	if v.browsing {
 		v.label(screen, v.folder.path, 12, 8, white)
 		rows := max(1, (v.contentHeight()-34)/24)
@@ -168,10 +233,10 @@ func (v *viewer) Draw(screen *ebiten.Image) {
 			status = "j/k  Select    h/l  Parent/Child    Enter  Open    a  Hidden    Tab  Viewer"
 		}
 	} else {
-		if v.texture != nil {
-			shown := v.texture
-			if v.full != nil && v.needsOriginal() {
-				shown = v.full
+		if frame.preview != nil {
+			shown := frame.preview
+			if frame.full != nil {
+				shown = frame.full
 			}
 			b := shown.Bounds()
 			s := v.scale()
@@ -184,13 +249,10 @@ func (v *viewer) Draw(screen *ebiten.Image) {
 			opts.GeoM.Translate((float64(v.width)-w)/2, (float64(v.contentHeight())-h)/2)
 			screen.DrawImage(shown.Image, opts)
 		}
-		if !v.fullscreen && status == "" && v.index >= 0 {
-			path := v.images[v.index]
-			status = fmt.Sprintf("%d / %d    %s", v.index+1, len(v.images), filepath.Base(path))
-			if img, ok := v.cache.get(path); ok && img.err != nil {
-				status += "    " + img.err.Error()
-			} else if path == v.visible && v.fullErr != nil && v.needsOriginal() {
-				status += "    " + v.fullErr.Error()
+		if frame.selected != "" {
+			status = fmt.Sprintf("%d / %d    %s", frame.index+1, frame.count, filepath.Base(frame.selected))
+			if frame.imageError != "" {
+				status += "    " + frame.imageError
 			}
 			status += "    |    Tab  Browse"
 		}
@@ -206,19 +268,6 @@ func (v *viewer) Draw(screen *ebiten.Image) {
 		v.label(bar, v.usageLabel, x, y, white)
 		statusArea := bar.SubImage(image.Rect(0, bar.Bounds().Min.Y, statusEnd, v.height)).(*ebiten.Image)
 		v.label(statusArea, status, 12, y, white)
-	}
-	if !v.browsing && v.index >= 0 {
-		target := v.images[v.index]
-		shown := v.visible == target
-		preview, _ := v.cache.get(target)
-		if shown || preview.err != nil {
-			v.presented = v.index
-		}
-		if shown && !v.sample.start.IsZero() {
-			log.Printf("switch cache=%s draw_ms=%.2f image=%q", v.sample.cache,
-				float64(time.Since(v.sample.start))/float64(time.Millisecond), filepath.Base(v.visible))
-			v.sample = switchSample{}
-		}
 	}
 }
 

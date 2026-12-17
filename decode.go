@@ -95,6 +95,16 @@ func loadImage(path string, viewport image.Point) (out decoded) {
 
 	start = time.Now()
 	rect := image.Rectangle{Max: size}
+	if format == "jpeg" && viewport != (image.Point{}) {
+		// Let the GPU handle the final resize when the scaled JPEG already
+		// fits within the pixel budget of the standard preview.
+		budget := previewSize(out.original, orientedSize(image.Pt(max(1920, viewport.X), max(1080, viewport.Y)), out.orientation))
+		scaled := source.Bounds().Size()
+		if scaled.X <= budget.X && scaled.Y <= budget.Y {
+			rect.Max = scaled
+			size = scaled
+		}
+	}
 	if rgba, ok := source.(*image.RGBA); ok && rgba.Bounds() == rect && rgba.Stride == size.X*4 {
 		out.img = rgba
 	} else {

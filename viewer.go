@@ -41,6 +41,7 @@ func (c *fullscreenCursor) update(fullscreen bool, position image.Point, now tim
 type viewer struct {
 	folder         folder
 	visibleEntries []entry
+	listingVersion uint64
 	images         []string
 	showHidden     bool
 	folderID       uint64
@@ -70,6 +71,7 @@ type viewer struct {
 	font           *text.GoTextFaceSource
 	uploadTarget   *ebiten.Image
 	uploaded       bool
+	lastFrame      frameState
 	perf           bool
 	sample         switchSample
 	usageSamples   <-chan string
@@ -88,6 +90,7 @@ func (v *viewer) toggleHidden() {
 
 	v.showHidden = !v.showHidden
 	v.visibleEntries, v.images = v.folder.visibleEntries(v.showHidden)
+	v.listingVersion++
 	v.row = max(0, slices.Index(v.visibleEntries, selectedEntry))
 	v.index = slices.Index(v.images, selectedImage)
 	v.pendingImages = nil
@@ -209,6 +212,7 @@ func (v *viewer) applyFolder(f folder) {
 		v.showHidden = true
 	}
 	v.visibleEntries, v.images = f.visibleEntries(v.showHidden)
+	v.listingVersion++
 	v.pendingImages = nil
 	v.row, v.index, v.direction, v.zoom = 0, -1, 1, 0
 	v.status = ""
