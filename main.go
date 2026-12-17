@@ -76,10 +76,18 @@ func readFolder(path string) folder {
 		return f
 	}
 	for _, item := range items {
+		mode := item.Type()
+		if mode&os.ModeSymlink != 0 {
+			target, err := os.Stat(filepath.Join(path, item.Name()))
+			if err != nil {
+				continue
+			}
+			mode = target.Mode()
+		}
 		switch {
-		case item.IsDir():
+		case mode.IsDir():
 			f.entries = append(f.entries, entry{item.Name(), true})
-		case supported(item.Name()) && (item.Type().IsRegular() || item.Type()&os.ModeSymlink != 0):
+		case mode.IsRegular() && supported(item.Name()):
 			f.entries = append(f.entries, entry{item.Name(), false})
 		}
 	}

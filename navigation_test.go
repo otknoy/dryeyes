@@ -1,9 +1,45 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 )
+
+func TestReadFolderFollowsSymlinks(t *testing.T) {
+	root := t.TempDir()
+	target := filepath.Join(root, "photos")
+	if err := os.Mkdir(target, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(target, "photo.png"), nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	for _, link := range []struct{ target, name string }{
+		{target, "album.png"},
+		{filepath.Join("photos", "photo.png"), "copy.png"},
+		{"missing", "broken.png"},
+	} {
+		if err := os.Symlink(link.target, filepath.Join(root, link.name)); err != nil {
+			if runtime.GOOS == "windows" {
+				t.Skipf("cannot create symlink: %v", err)
+			}
+			t.Fatal(err)
+		}
+	}
+
+	f := readFolder(root)
+	want := []entry{{"album.png", true}, {"photos", true}, {"copy.png", false}}
+	if f.err != nil || !slices.Equal(f.entries, want) {
+		t.Fatalf("readFolder: entries = %v, err = %v, want %v", f.entries, f.err, want)
+	}
+	album := readFolder(filepath.Join(root, "album.png"))
+	if album.err != nil || !slices.Equal(album.entries, []entry{{name: "photo.png"}}) {
+		t.Fatalf("open directory symlink: entries = %v, err = %v", album.entries, album.err)
+	}
+}
 
 func TestToggleHidden(t *testing.T) {
 	v := viewer{
