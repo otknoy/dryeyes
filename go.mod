@@ -1,4 +1,4 @@
-module flash
+module github.com/otknoy/flash
 
 go 1.27.5
 

@@ -9,6 +9,15 @@ A fast Go image viewer for flipping through a folder of images.
 Building requires Go 1.27.5 or later. Running Flash on Linux requires X11 or XWayland and a compatible graphics driver.
 
 ```sh
+go install github.com/otknoy/flash@latest
+flash ~/Pictures
+```
+
+`go install` puts the executable in `$GOBIN` if set, or `$(go env GOPATH)/bin` otherwise. Add that directory to your `PATH` to run `flash` by name.
+
+To build from a checkout:
+
+```sh
 go build -o flash .
 ./flash ~/Pictures
 ```

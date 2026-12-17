@@ -44,15 +44,16 @@ flowchart TB
 
 | ファイル | 役割 |
 | --- | --- |
-| [main.go](../main.go) | 起動引数、メモリ予算、ウィンドウの初期設定 |
-| [viewer.go](../viewer.go) | ビューアーとファイラーの状態管理、キー操作、更新ループ |
-| [folder.go](../folder.go) | フォルダ列挙、シンボリックリンクの判定、隠し項目の絞り込み |
-| [drop.go](../drop.go) | ドロップされた項目をローカルパスに解決し、共通のフォルダ読み込み処理へ渡す |
-| [decode.go](../decode.go) | 画像デコード、EXIF Orientation の読み取り、プレビュー生成 |
-| [prefetch.go](../prefetch.go) | デコード要求と結果の処理、CPU と GPU の先読み候補の選定 |
-| [cache.go](../cache.go) | CPU プレビューキャッシュの容量と退避順序の管理 |
-| [render.go](../render.go) | GPU テクスチャ管理、画像とステータスバーの描画、画面サイズの反映 |
-| [usage.go](../usage.go) | gopsutil でプロセスの CPU 使用率と常駐メモリ（RSS）を毎秒取得し、ステータスバーに渡す |
+| [main.go](../main.go) | コマンドの入口と起動エラーの出力 |
+| [run.go](../internal/flash/run.go) | 起動引数、メモリ予算、ウィンドウの初期設定 |
+| [viewer.go](../internal/flash/viewer.go) | ビューアーとファイラーの状態管理、キー操作、更新ループ |
+| [folder.go](../internal/flash/folder.go) | フォルダ列挙、シンボリックリンクの判定、隠し項目の絞り込み |
+| [drop.go](../internal/flash/drop.go) | ドロップされた項目をローカルパスに解決し、共通のフォルダ読み込み処理へ渡す |
+| [decode.go](../internal/flash/decode.go) | 画像デコード、EXIF Orientation の読み取り、プレビュー生成 |
+| [prefetch.go](../internal/flash/prefetch.go) | デコード要求と結果の処理、CPU と GPU の先読み候補の選定 |
+| [cache.go](../internal/flash/cache.go) | CPU プレビューキャッシュの容量と退避順序の管理 |
+| [render.go](../internal/flash/render.go) | GPU テクスチャ管理、画像とステータスバーの描画、画面サイズの反映 |
+| [usage.go](../internal/flash/usage.go) | gopsutil でプロセスの CPU 使用率と常駐メモリ（RSS）を毎秒取得し、ステータスバーに渡す |
 
 ## 入力から描画まで
 
