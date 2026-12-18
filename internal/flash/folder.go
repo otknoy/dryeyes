@@ -27,21 +27,25 @@ func readFolder(path string) folder {
 	if f.err != nil {
 		return f
 	}
+
 	info, err := os.Stat(path)
 	if err != nil {
 		f.err = err
 		return f
 	}
+
 	if !info.IsDir() {
 		f.selected = path
 		path = filepath.Dir(path)
 	}
+
 	f.path = path
 	items, err := os.ReadDir(path)
 	if err != nil {
 		f.err = err
 		return f
 	}
+
 	for _, item := range items {
 		mode := item.Type()
 		if mode&os.ModeSymlink != 0 {
@@ -49,8 +53,10 @@ func readFolder(path string) folder {
 			if err != nil {
 				continue
 			}
+
 			mode = target.Mode()
 		}
+
 		switch {
 		case mode.IsDir():
 			f.entries = append(f.entries, entry{item.Name(), true})
@@ -58,6 +64,7 @@ func readFolder(path string) folder {
 			f.entries = append(f.entries, entry{item.Name(), false})
 		}
 	}
+
 	slices.SortFunc(f.entries, func(a, b entry) int {
 		if a.dir != b.dir {
 			if a.dir {
@@ -65,7 +72,10 @@ func readFolder(path string) folder {
 			}
 			return 1
 		}
-		return cmp.Or(cmp.Compare(strings.ToLower(a.name), strings.ToLower(b.name)), cmp.Compare(a.name, b.name))
+		return cmp.Or(
+			cmp.Compare(strings.ToLower(a.name), strings.ToLower(b.name)),
+			cmp.Compare(a.name, b.name),
+		)
 	})
 	if f.selected != "" && !slices.Contains(f.entries, entry{name: filepath.Base(f.selected)}) {
 		f.err = fmt.Errorf("unsupported image: %s", filepath.Base(f.selected))
@@ -78,6 +88,7 @@ func (f folder) visibleEntries(showHidden bool) (entries []entry, images []strin
 		if !showHidden && strings.HasPrefix(e.name, ".") {
 			continue
 		}
+
 		entries = append(entries, e)
 		if !e.dir {
 			images = append(images, filepath.Join(f.path, e.name))

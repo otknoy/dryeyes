@@ -33,8 +33,15 @@ func (d decoded) bytes() int {
 }
 
 func previewSize(original, viewport image.Point) image.Point {
-	scale := min(1, float64(viewport.X)/float64(original.X), float64(viewport.Y)/float64(original.Y))
-	return image.Pt(max(1, int(math.Round(float64(original.X)*scale))), max(1, int(math.Round(float64(original.Y)*scale))))
+	scale := min(
+		1,
+		float64(viewport.X)/float64(original.X),
+		float64(viewport.Y)/float64(original.Y),
+	)
+	return image.Pt(
+		max(1, int(math.Round(float64(original.X)*scale))),
+		max(1, int(math.Round(float64(original.Y)*scale))),
+	)
 }
 
 func loadImage(path string, viewport image.Point) (out decoded) {
@@ -44,30 +51,36 @@ func loadImage(path string, viewport image.Point) (out decoded) {
 		out.err = err
 		return
 	}
+
 	if !info.Mode().IsRegular() {
 		out.err = fmt.Errorf("expected a regular file")
 		return
 	}
+
 	file, err := os.Open(path)
 	if err != nil {
 		out.err = err
 		return
 	}
 	defer func() { _ = file.Close() }()
+
 	cfg, format, err := image.DecodeConfig(file)
 	if err != nil {
 		out.err = err
 		return
 	}
+
 	// Leave space for the decoder and an 8-bit RGBA upload.
 	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > 16384 || cfg.Height > 16384 ||
 		int64(cfg.Width)*int64(cfg.Height) > 32<<20 {
 		out.err = fmt.Errorf("image dimensions exceed the prototype limit")
 		return
 	}
+
 	if _, out.err = file.Seek(0, io.SeekStart); out.err != nil {
 		return
 	}
+
 	out.original = image.Pt(cfg.Width, cfg.Height)
 	if format == "jpeg" {
 		exif, err := jpegn.DecodeExif(io.NewSectionReader(file, 0, info.Size()))
@@ -75,6 +88,7 @@ func loadImage(path string, viewport image.Point) (out decoded) {
 			out.orientation = exif.Orientation
 		}
 	}
+
 	size := out.original
 	if viewport != (image.Point{}) {
 		size = previewSize(out.original, orientedSize(viewport, out.orientation))
@@ -87,6 +101,7 @@ func loadImage(path string, viewport image.Point) (out decoded) {
 	} else {
 		source, _, err = image.Decode(file)
 	}
+
 	out.decodeTime = time.Since(start)
 	if err != nil {
 		out.err = err
@@ -98,13 +113,15 @@ func loadImage(path string, viewport image.Point) (out decoded) {
 	if format == "jpeg" && viewport != (image.Point{}) {
 		// Let the GPU handle the final resize when the scaled JPEG already
 		// fits within the pixel budget of the standard preview.
-		budget := previewSize(out.original, orientedSize(image.Pt(max(1920, viewport.X), max(1080, viewport.Y)), out.orientation))
+		budgetViewport := image.Pt(max(1920, viewport.X), max(1080, viewport.Y))
+		budget := previewSize(out.original, orientedSize(budgetViewport, out.orientation))
 		scaled := source.Bounds().Size()
 		if scaled.X <= budget.X && scaled.Y <= budget.Y {
 			rect.Max = scaled
 			size = scaled
 		}
 	}
+
 	if rgba, ok := source.(*image.RGBA); ok && rgba.Bounds() == rect && rgba.Stride == size.X*4 {
 		out.img = rgba
 	} else {
@@ -115,6 +132,7 @@ func loadImage(path string, viewport image.Point) (out decoded) {
 			xdraw.ApproxBiLinear.Scale(out.img, rect, source, source.Bounds(), draw.Src, nil)
 		}
 	}
+
 	out.prepareTime = time.Since(start)
 	return
 }
@@ -127,6 +145,7 @@ func decodeJPEG(file io.ReadSeeker, original, target image.Point) (image.Image, 
 			break
 		}
 	}
+
 	source, err := jpegn.Decode(file, &jpegn.Options{ScaleDenom: denom, ToRGBA: true})
 	if err == nil && source.Bounds().Dx() >= target.X && source.Bounds().Dy() >= target.Y {
 		return source, nil
@@ -144,5 +163,3 @@ func orientedSize(size image.Point, orientation int) image.Point {
 	}
 	return size
 }
-
-// exifTransform maps normalized source coordinates into normalized display coordinates.

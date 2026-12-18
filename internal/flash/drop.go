@@ -13,6 +13,7 @@ func droppedPath(files fs.FS, dir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+
 	for _, entry := range entries {
 		if entry.IsDir() {
 			name := path.Join(dir, entry.Name())
@@ -20,6 +21,7 @@ func droppedPath(files fs.FS, dir string) (string, error) {
 			if err != nil {
 				return "", err
 			}
+
 			local, given := file.(ebiten.AbsPather)
 			_ = file.Close()
 			if given {
@@ -44,9 +46,11 @@ func readDrop(files fs.FS) folder {
 	if err != nil {
 		return folder{err: err}
 	}
+
 	if name == "" {
 		return folder{err: fmt.Errorf("drop a folder or a JPEG, PNG, or WebP image")}
 	}
+
 	f := readFolder(name)
 	f.showViewer = true
 	return f

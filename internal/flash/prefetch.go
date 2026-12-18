@@ -39,22 +39,27 @@ func (v *viewer) finishDecode(result decodeResult) {
 	if result.job.folderID != v.folderID {
 		return
 	}
+
 	if v.perf {
 		log.Printf("decode mode=%d decode_ms=%.2f prepare_ms=%.2f image=%q",
 			result.job.kind, float64(result.decodeTime)/float64(time.Millisecond),
 			float64(result.prepareTime)/float64(time.Millisecond), filepath.Base(result.path))
 	}
+
 	if result.job.kind != originalImage {
 		var selected string
 		if v.index >= 0 {
 			selected = v.images[v.index]
 		}
+
 		v.cache.store(result.decoded, selected)
 		return
 	}
+
 	if v.index < 0 || result.path != v.images[v.index] || result.path != v.visible || !v.needsOriginal() {
 		return
 	}
+
 	v.fullErr = result.err
 	if v.fullErr == nil {
 		v.full, v.fullErr = newTexture(result.decoded)
@@ -67,14 +72,17 @@ func (v *viewer) startDecode(path string, kind decodeKind) bool {
 		if job.kind == kind {
 			count++
 		}
+
 		if job.path == path && job.folderID == v.folderID && (job.kind == originalImage) == (kind == originalImage) {
 			return false
 		}
 	}
+
 	limit := 1
 	if kind == prefetchPreview {
 		limit = v.prefetchSlots
 	}
+
 	if count >= limit {
 		return false
 	}
@@ -84,8 +92,11 @@ func (v *viewer) startDecode(path string, kind decodeKind) bool {
 	if kind != originalImage {
 		viewport = v.previewViewport()
 	}
+
 	v.jobs = append(v.jobs, job)
-	go func() { v.results <- decodeResult{job, loadImage(path, viewport)} }()
+	go func() {
+		v.results <- decodeResult{job, loadImage(path, viewport)}
+	}()
 	return true
 }
 
@@ -103,11 +114,18 @@ func prefetchLimits(ahead, behind, slots int) (int, int) {
 	return min(prefetchDistance, ahead, slots-behindLimit), behindLimit
 }
 
-func prefetchCandidates(images []string, index, direction, slots, gpuAheadLimit, gpuBehindLimit int, candidates []int, keep []string) ([]int, []string) {
+func prefetchCandidates(
+	images []string,
+	index, direction, slots int,
+	gpuAheadLimit, gpuBehindLimit int,
+	candidates []int,
+	keep []string,
+) ([]int, []string) {
 	ahead, behind := len(images)-1-index, index
 	if direction < 0 {
 		ahead, behind = behind, ahead
 	}
+
 	aheadLimit, behindLimit := prefetchLimits(ahead, behind, slots)
 	for distance := 1; distance <= max(aheadLimit, behindLimit); distance++ {
 		ahead := index + distance*direction
@@ -117,6 +135,7 @@ func prefetchCandidates(images []string, index, direction, slots, gpuAheadLimit,
 				keep = append(keep, images[ahead])
 			}
 		}
+
 		behind := index - distance*direction
 		if distance <= behindLimit {
 			candidates = append(candidates, behind)
@@ -149,6 +168,7 @@ func (v *viewer) prepare() {
 		if switched {
 			return
 		}
+
 		if _, cached := v.cache.get(target); !cached {
 			v.startDecode(target, selectedPreview)
 			return
@@ -166,15 +186,24 @@ func (v *viewer) prepare() {
 		bytes := bounds.Dx() * bounds.Dy() * 4
 		slots = max(0, v.cache.limit/bytes-1)
 		gpuSlots := max(3, v.textureLimit/bytes)
-		gpuAheadLimit, gpuBehindLimit = min(textureAhead, gpuSlots*3/4), min(textureBehind, max(1, gpuSlots/4-1))
+		gpuAheadLimit = min(textureAhead, gpuSlots*3/4)
+		gpuBehindLimit = min(textureBehind, max(1, gpuSlots/4-1))
 	}
-	candidates, keep = prefetchCandidates(v.images, v.index, v.direction, slots, gpuAheadLimit, gpuBehindLimit, candidates, keep)
+
+	candidates, keep = prefetchCandidates(
+		v.images,
+		v.index, v.direction, slots,
+		gpuAheadLimit, gpuBehindLimit,
+		candidates, keep,
+	)
+
 	for path, texture := range v.textures {
 		if !slices.Contains(keep, path) {
 			texture.Deallocate()
 			delete(v.textures, path)
 		}
 	}
+
 	if target != v.visible {
 		if _, ok := v.cache.get(target); !ok {
 			v.startDecode(target, selectedPreview)
@@ -193,20 +222,24 @@ func (v *viewer) prepare() {
 			}
 		}
 	}
+
 	free := v.prefetchSlots
 	for _, job := range v.jobs {
 		if job.kind == prefetchPreview {
 			free--
 		}
 	}
+
 	for _, i := range candidates {
 		if free == 0 {
 			break
 		}
+
 		path := v.images[i]
 		if _, ok := v.cache.get(path); ok || v.textures[path] != nil || v.attempted[path] {
 			continue
 		}
+
 		if v.startDecode(path, prefetchPreview) {
 			v.attempted[path] = true
 			free--

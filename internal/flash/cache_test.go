@@ -12,6 +12,7 @@ func TestPreviewCache(t *testing.T) {
 	preview := func(path string, width int) decoded {
 		return decoded{path: path, img: image.NewRGBA(image.Rect(0, 0, width, 1))}
 	}
+
 	c.store(preview("selected", 1), "selected")
 	c.store(preview("older", 1), "selected")
 	c.store(preview("newer", 1), "selected")
@@ -25,6 +26,7 @@ func TestPreviewCache(t *testing.T) {
 	if !slices.Equal(c.order, []string{"selected", "next", "newer"}) {
 		t.Fatalf("unexpected recency after touch: %v", c.order)
 	}
+
 	c.store(preview("next", 2), "selected")
 	if _, ok := c.get("newer"); ok || c.size != 12 ||
 		!slices.Equal(c.order, []string{"selected", "next"}) {

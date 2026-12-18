@@ -14,9 +14,11 @@ func TestReadFolderFollowsSymlinks(t *testing.T) {
 	if err := os.Mkdir(target, 0755); err != nil {
 		t.Fatal(err)
 	}
+
 	if err := os.WriteFile(filepath.Join(target, "photo.png"), nil, 0644); err != nil {
 		t.Fatal(err)
 	}
+
 	for _, link := range []struct{ target, name string }{
 		{target, "album.png"},
 		{filepath.Join("photos", "photo.png"), "copy.png"},
@@ -26,6 +28,7 @@ func TestReadFolderFollowsSymlinks(t *testing.T) {
 			if runtime.GOOS == "windows" {
 				t.Skipf("cannot create symlink: %v", err)
 			}
+
 			t.Fatal(err)
 		}
 	}
@@ -35,6 +38,7 @@ func TestReadFolderFollowsSymlinks(t *testing.T) {
 	if f.err != nil || !slices.Equal(f.entries, want) {
 		t.Fatalf("readFolder: entries = %v, err = %v, want %v", f.entries, f.err, want)
 	}
+
 	album := readFolder(filepath.Join(root, "album.png"))
 	if album.err != nil || !slices.Equal(album.entries, []entry{{name: "photo.png"}}) {
 		t.Fatalf("open directory symlink: entries = %v, err = %v", album.entries, album.err)
@@ -43,9 +47,16 @@ func TestReadFolderFollowsSymlinks(t *testing.T) {
 
 func TestToggleHidden(t *testing.T) {
 	v := viewer{
-		folder: folder{entries: []entry{{".folder", true}, {".hidden.png", false}, {"visible.png", false}}},
-		index:  0,
+		folder: folder{
+			entries: []entry{
+				{".folder", true},
+				{".hidden.png", false},
+				{"visible.png", false},
+			},
+		},
+		index: 0,
 	}
+
 	v.visibleEntries, v.images = v.folder.visibleEntries(v.showHidden)
 	if len(v.visibleEntries) != 1 || !slices.Equal(v.images, []string{"visible.png"}) {
 		t.Fatalf("default entries = %v, images = %v", v.visibleEntries, v.images)
@@ -84,6 +95,7 @@ func TestOverlappingNavigationKeys(t *testing.T) {
 		{name: "single previous hold repeats", previous: 25, wantIndex: 0},
 		{name: "single next hold waits", next: 24, wantIndex: 1},
 	}
+
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			v := viewer{images: []string{"a", "b", "c"}, index: 1, presented: 1}
@@ -102,6 +114,7 @@ func TestRapidTapsWaitForEachDraw(t *testing.T) {
 	for range 11 {
 		v.stepImage(1, 1)
 	}
+
 	if v.index != 1 {
 		t.Fatalf("selected index before drawing = %d, want 1", v.index)
 	}
@@ -111,6 +124,7 @@ func TestRapidTapsWaitForEachDraw(t *testing.T) {
 		if v.index != want-1 {
 			t.Fatalf("advanced before drawing index %d", want-1)
 		}
+
 		v.presented = v.index
 		v.stepImage(0, 0)
 		if v.index != want {

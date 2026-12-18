@@ -27,7 +27,11 @@ func memoryLimits() (int, int) {
 		return minCacheLimit, minTextureLimit
 	}
 	// Cap the two budgets independently. Available system RAM is not VRAM.
-	cpu := min(uint64(maxCacheLimit), uint64(^uint(0)>>1)/2, max(uint64(minCacheLimit), stats.Available/4))
+	cpu := min(
+		uint64(maxCacheLimit),
+		uint64(^uint(0)>>1)/2,
+		max(uint64(minCacheLimit), stats.Available/4),
+	)
 	gpu := min(uint64(maxTextureLimit), max(uint64(minTextureLimit), stats.Available/16))
 	return int(cpu), int(gpu)
 }
@@ -37,18 +41,26 @@ func Run(args []string) error {
 	if len(args) > 1 {
 		return errors.New("usage: flash [image-or-directory]")
 	}
+
 	path := "."
 	if len(args) == 1 {
 		path = args[0]
 	} else if home, err := os.UserHomeDir(); err == nil {
 		path = home
 	}
+
 	font, err := text.NewGoTextFaceSource(bytes.NewReader(goregular.TTF))
 	if err != nil {
 		return err
 	}
+
 	cacheLimit, textureLimit := memoryLimits()
-	workers := min(6, max(1, runtime.GOMAXPROCS(0)-2), max(1, cacheLimit/(128<<20)))
+	workers := min(
+		6,
+		max(1, runtime.GOMAXPROCS(0)-2),
+		max(1, cacheLimit/(128<<20)),
+	)
+
 	ctx, stopUsage := context.WithCancel(context.Background())
 	defer stopUsage()
 	samples := make(chan string, 1)
@@ -56,6 +68,7 @@ func Run(args []string) error {
 	if !set {
 		perf = os.Getenv("DRYEYES_PERF")
 	}
+
 	v := &viewer{
 		usageSamples:  samples,
 		usageLabel:    "CPU …   RSS …",
@@ -71,11 +84,14 @@ func Run(args []string) error {
 		font:          font,
 		perf:          perf == "true",
 	}
+
 	if v.perf {
 		log.Printf("cache_cpu_mib=%d cache_gpu_mib=%d prefetch_workers=%d", cacheLimit>>20, textureLimit>>20, workers)
 	}
+
 	v.open(path)
 	go sampleUsage(ctx, samples)
+
 	ebiten.SetWindowTitle("Flash")
 	ebiten.SetWindowSize(1100, 760)
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)

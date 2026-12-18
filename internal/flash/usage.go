@@ -22,6 +22,7 @@ func sampleUsage(ctx context.Context, samples chan<- string) {
 	for {
 		cpu, cpuErr := proc.PercentWithContext(ctx, 0)
 		mem, memErr := proc.MemoryInfoWithContext(ctx)
+
 		cpuLabel, memLabel := "—", "—"
 		if cpuErr == nil {
 			cpuLabel = "…"
@@ -30,13 +31,16 @@ func sampleUsage(ctx context.Context, samples chan<- string) {
 			}
 		}
 		haveBaseline = cpuErr == nil
+
 		if memErr == nil {
 			memLabel = fmt.Sprintf("%.1f MiB", float64(mem.RSS)/(1<<20))
 		}
+
 		select {
 		case samples <- fmt.Sprintf("CPU %s   RSS %s", cpuLabel, memLabel):
 		default:
 		}
+
 		select {
 		case <-ticker.C:
 		case <-ctx.Done():

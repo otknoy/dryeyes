@@ -31,10 +31,12 @@ func (c *fullscreenCursor) update(fullscreen bool, position image.Point, now tim
 		c.hidden = false
 		return
 	}
+
 	if c.lastActive.IsZero() || c.position != position {
 		c.position = position
 		c.lastActive = now
 	}
+
 	c.hidden = now.Sub(c.lastActive) >= cursorIdleDelay
 }
 
@@ -52,30 +54,34 @@ type viewer struct {
 	prefetchSlots  int
 	cache          previewCache
 	textureLimit   int
-	index          int
-	direction      int
-	browsing       bool
-	fullscreen     bool
-	cursor         fullscreenCursor
-	row            int
-	width, height  int
-	zoom           float64
-	visible        string
-	presented      int
-	pendingImages  []int
-	texture        *texture
-	textures       map[string]*texture
-	full           *texture
-	fullErr        error
-	status         string
-	font           *text.GoTextFaceSource
-	uploadTarget   *ebiten.Image
-	uploaded       bool
-	lastFrame      frameState
-	perf           bool
-	sample         switchSample
-	usageSamples   <-chan string
-	usageLabel     string
+
+	index         int
+	direction     int
+	browsing      bool
+	fullscreen    bool
+	cursor        fullscreenCursor
+	row           int
+	width, height int
+	zoom          float64
+	visible       string
+	presented     int
+	pendingImages []int
+
+	texture  *texture
+	textures map[string]*texture
+	full     *texture
+	fullErr  error
+	status   string
+	font     *text.GoTextFaceSource
+
+	uploadTarget *ebiten.Image
+	uploaded     bool
+	lastFrame    frameState
+
+	perf         bool
+	sample       switchSample
+	usageSamples <-chan string
+	usageLabel   string
 }
 
 func (v *viewer) toggleHidden() {
@@ -83,6 +89,7 @@ func (v *viewer) toggleHidden() {
 	if v.index >= 0 {
 		selectedImage = v.images[v.index]
 	}
+
 	var selectedEntry entry
 	if v.row < len(v.visibleEntries) {
 		selectedEntry = v.visibleEntries[v.row]
@@ -91,20 +98,24 @@ func (v *viewer) toggleHidden() {
 	v.showHidden = !v.showHidden
 	v.visibleEntries, v.images = v.folder.visibleEntries(v.showHidden)
 	v.listingVersion++
+
 	v.row = max(0, slices.Index(v.visibleEntries, selectedEntry))
 	v.index = slices.Index(v.images, selectedImage)
 	v.pendingImages = nil
 	v.presented = -1
 	v.status = ""
+
 	if !slices.Contains(v.images, v.visible) {
 		v.visible = ""
 		v.texture = nil
 		v.releaseOriginal()
 	}
+
 	if v.index < 0 {
 		v.zoom = 0
 		v.selectImage(0)
 	}
+
 	if len(v.images) == 0 {
 		v.browsing = true
 		v.status = "No supported images in this folder"
@@ -122,12 +133,14 @@ func (v *viewer) selectImage(index int) {
 	if index < 0 || index >= len(v.images) {
 		return
 	}
+
 	if v.index != index {
 		if index < v.index {
 			v.direction = -1
 		} else {
 			v.direction = 1
 		}
+
 		v.zoom = 0
 		v.presented = -1
 		clear(v.attempted)
@@ -139,9 +152,11 @@ func (v *viewer) selectImage(index int) {
 			} else if img, ok := v.cache.get(path); ok && img.err == nil {
 				cache = "decoded"
 			}
+
 			v.sample = switchSample{time.Now(), cache}
 		}
 	}
+
 	v.index = index
 	v.status = ""
 }
@@ -180,6 +195,7 @@ func (v *viewer) stepImage(direction, heldTicks int) {
 		if n := len(v.pendingImages); n != 0 {
 			from = v.pendingImages[n-1]
 		}
+
 		if next := from + direction; next >= 0 && next < len(v.images) {
 			v.pendingImages = append(v.pendingImages, next)
 		}
@@ -189,6 +205,7 @@ func (v *viewer) stepImage(direction, heldTicks int) {
 	if v.presented != v.index {
 		return
 	}
+
 	if len(v.pendingImages) > 0 {
 		next := v.pendingImages[0]
 		v.pendingImages = slices.Delete(v.pendingImages, 0, 1)
@@ -211,26 +228,35 @@ func (v *viewer) applyFolder(f folder) {
 	if f.selected != "" && strings.HasPrefix(filepath.Base(f.selected), ".") {
 		v.showHidden = true
 	}
+
 	v.visibleEntries, v.images = f.visibleEntries(v.showHidden)
 	v.listingVersion++
 	v.pendingImages = nil
-	v.row, v.index, v.direction, v.zoom = 0, -1, 1, 0
+	v.row = 0
+	v.index = -1
+	v.direction = 1
+	v.zoom = 0
 	v.status = ""
+
 	v.visible = ""
 	v.texture = nil
 	v.releaseOriginal()
 	for _, texture := range v.textures {
 		texture.Deallocate()
 	}
+
 	clear(v.textures)
+
 	if len(v.images) == 0 {
 		v.status = "No supported images in this folder"
 		v.browsing = true
 		return
 	}
+
 	if f.showViewer {
 		v.browsing = false
 	}
+
 	v.selectImage(max(0, slices.Index(v.images, f.selected)))
 }
 
@@ -241,6 +267,7 @@ func (v *viewer) Update() error {
 		v.status = "Opening dropped item"
 		go func() { done <- readDrop(files) }()
 	}
+
 	select {
 	case f := <-v.scan:
 		v.scan = nil
@@ -251,28 +278,35 @@ func (v *viewer) Update() error {
 	if inpututil.IsKeyJustPressed(ebiten.KeyQ) {
 		return ebiten.Termination
 	}
+
 	select {
 	case label := <-v.usageSamples:
 		v.usageLabel = label
 	default:
 	}
+
 	if inpututil.IsKeyJustPressed(ebiten.KeyF) {
 		v.fullscreen = !ebiten.IsFullscreen()
 		ebiten.SetFullscreen(v.fullscreen)
 	}
+
 	v.updateCursor()
 	if inpututil.IsKeyJustPressed(ebiten.KeyTab) {
 		v.browsing = !v.browsing
 		v.pendingImages = nil
 		if v.browsing && v.index >= 0 {
 			name := filepath.Base(v.images[v.index])
-			v.row = max(0, slices.IndexFunc(v.visibleEntries, func(e entry) bool { return !e.dir && e.name == name }))
+			v.row = max(0, slices.IndexFunc(v.visibleEntries, func(e entry) bool {
+				return !e.dir && e.name == name
+			}))
 		}
 	}
+
 	if v.scan == nil {
 		if inpututil.IsKeyJustPressed(ebiten.KeyA) {
 			v.toggleHidden()
 		}
+
 		v.handleNavigation()
 	}
 
@@ -290,6 +324,7 @@ func (v *viewer) updateCursor() {
 	if !v.fullscreen && v.cursor.lastActive.IsZero() {
 		return
 	}
+
 	wasHidden := v.cursor.hidden
 	x, y := ebiten.CursorPosition()
 	v.cursor.update(v.fullscreen, image.Pt(x, y), time.Now())
@@ -298,6 +333,7 @@ func (v *viewer) updateCursor() {
 		if v.cursor.hidden {
 			mode = ebiten.CursorModeHidden
 		}
+
 		ebiten.SetCursorMode(mode)
 	}
 }
@@ -313,6 +349,7 @@ func (v *viewer) handleNavigation() {
 		if len(v.visibleEntries) > 0 && repeat(heldTicks) {
 			v.row = min(len(v.visibleEntries)-1, max(0, v.row+direction))
 		}
+
 		parent := inpututil.IsKeyJustPressed(ebiten.KeyH) || inpututil.IsKeyJustPressed(ebiten.KeyBackspace)
 		enter := inpututil.IsKeyJustPressed(ebiten.KeyEnter)
 		child := inpututil.IsKeyJustPressed(ebiten.KeyL)
@@ -330,13 +367,16 @@ func (v *viewer) handleNavigation() {
 		}
 		return
 	}
+
 	v.stepImage(direction, heldTicks)
+
 	if inpututil.IsKeyJustPressed(ebiten.Key0) {
 		v.zoom = 0
 	}
 	if inpututil.IsKeyJustPressed(ebiten.Key1) {
 		v.zoom = 1
 	}
+
 	if repeat(inpututil.KeyPressDuration(ebiten.KeyEqual)) {
 		v.zoom = min(8, v.scale()*1.2)
 	}

@@ -25,6 +25,7 @@ func TestFullscreenCursor(t *testing.T) {
 		{"exit fullscreen", 6 * time.Second, false, image.Pt(11, 10), false},
 		{"reenter fullscreen", 10 * time.Second, true, image.Pt(11, 10), false},
 	}
+
 	for _, step := range steps {
 		cursor.update(step.fullscreen, step.position, start.Add(step.elapsed))
 		if cursor.hidden != step.wantHidden {

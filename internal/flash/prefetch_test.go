@@ -39,6 +39,7 @@ func TestPrefetchLimits(t *testing.T) {
 		{name: "near start", ahead: 400, behind: 1, slots: 11, wantAhead: 10, wantBehind: 1},
 		{name: "near end", ahead: 1, behind: 400, slots: 11, wantAhead: 1, wantBehind: 10},
 	}
+
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			ahead, behind := prefetchLimits(tc.ahead, tc.behind, tc.slots)
@@ -62,6 +63,7 @@ func TestPrefetchCandidates(t *testing.T) {
 		{"start", 0, -1, []int{1, 2, 3, 4, 5}, []string{"visible", "b"}},
 		{"end", 5, 1, []int{4, 3, 2, 1, 0}, []string{"visible", "e"}},
 	}
+
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			cpu, gpu := prefetchCandidates(images, tc.index, tc.direction, 5, 2, 1, nil, []string{"visible"})
@@ -83,18 +85,22 @@ func TestPreparePrioritizesFirstPreview(t *testing.T) {
 		results:       make(chan decodeResult, 2),
 		attempted:     make(map[string]bool),
 	}
+
 	v.prepare()
 	if len(v.jobs) != 1 || v.jobs[0].kind != selectedPreview || v.jobs[0].path != target {
 		t.Fatalf("jobs before the first preview: %v", v.jobs)
 	}
+
 	first := <-v.results
 	if first.err == nil {
 		t.Fatal("missing first image unexpectedly decoded")
 	}
+
 	v.finishDecode(first)
 	v.prepare()
 	if len(v.jobs) != 1 || v.jobs[0].kind != prefetchPreview || v.jobs[0].path != neighbor {
 		t.Fatalf("jobs after the first preview failed: %v", v.jobs)
 	}
+
 	<-v.results
 }
